@@ -69,6 +69,31 @@ This progression makes the analytical decisions visible: first define the regime
 studied, then identify its components, and finally check whether the result is
 statistically reasonable and worth preserving.
 
+### What happens to a series
+
+Within that workflow, `tseda` applies a classification-first sequence before it
+attributes deterministic components. In particular, diffuse noise and stochastic
+persistence are explicit stopping outcomes rather than being forced into a
+trend/seasonality decomposition.
+
+```mermaid
+flowchart TD
+    A[Series + scope] --> B[Validate input and cadence]
+    B --> C[Check identifiability and cycle support]
+    C --> D{Process type?}
+    D -->|Diffuse noise| N[Stop: diffuse_noise]
+    D -->|Stochastic persistence| P[Stop: stochastic_persistence<br/>recommend differenced model]
+    D -->|Deterministic trend| E[Verify trend + residual behavior]
+    D -->|Periodic / mixed| F[Verify periodic pairs and trend interactions]
+    E --> G[Group components and attribute variance]
+    F --> G
+    G --> H[Residual diagnostics and final report]
+```
+
+See the [decomposition process specification](documents/decomposition_process_spec.md)
+for the detailed ordered procedure, component-attribution rules, and the
+recommended actions for each process classification.
+
 ## Method details
 
 - [Decomposition process specification](documents/decomposition_process_spec.md)
