@@ -10,6 +10,8 @@ The current implementation follows a segment-first analysis design: the full tim
 - `src/tseda/decomposition`: SSA decomposition, automatic grouping heuristics, change-point detection, and signal reconstruction.
 - `src/tseda/notebook_api.py`: Notebook-friendly API for the three-step analysis workflow, including window selection, grouping, and reporting.
 - `src/tseda/user_interface`: Interactive Plotly/Dash components and callback services for exploratory analysis.
+- `src/tseda/evidence_capture.py`: UI-independent canonical evidence record construction, validation, provenance, and serialization.
+- `src/tseda/data_writers/kmds_writer.py`: Atomic KMDS adapter for structured record writes and compatibility with legacy findings.
 - `src/tseda/periodicity` and `src/tseda/series_stats`: Frequency and sampling diagnostics used to guide SSA configuration.
 
 ## Design principles
@@ -70,6 +72,8 @@ until the corresponding process-aware API and acceptance tests are implemented.
 9. Change-point detectors run on the process-appropriate residual transform.
 10. Results are exposed through plots, a notebook API, and export utilities with
     explicit scope and confidence metadata.
+11. On explicit analyst action, the UI and notebook API use the same evidence
+    builder to create a validated, versioned KMDS exploratory observation.
 
 Active-regime boundaries are produced by a shared pure segmentation service used
 by both UI and notebook/batch paths. Gaps are not silently interpolated; SSA runs

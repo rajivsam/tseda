@@ -5,6 +5,7 @@ src/tseda/AGENTS.md
 src/tseda/__init__.py
 src/tseda/__main__.py
 src/tseda/bump_version.py
+src/tseda/evidence_capture.py
 src/tseda/notebook_api.py
 src/tseda.egg-info/PKG-INFO
 src/tseda.egg-info/SOURCES.txt
@@ -53,8 +54,10 @@ tests/test_automatic_grouping_heuristic_additional.py
 tests/test_bump_version.py
 tests/test_callback_services.py
 tests/test_change_point_estimator.py
+tests/test_comparison_validation_similar_methods.py
 tests/test_comprehensive_dataset.py
 tests/test_config_loader.py
+tests/test_evidence_capture.py
 tests/test_fft_analyzer.py
 tests/test_notebook_api.py
 tests/test_notebook_api_additional.py
@@ -64,6 +67,7 @@ tests/test_sampling_prop.py
 tests/test_segment_selection.py
 tests/test_series_histogram_visualizer.py
 tests/test_series_kde_visualizer.py
+tests/test_simulation_study.py
 tests/test_ssa_decomposition.py
 tests/test_ssa_phase_change_detection.py
 tests/test_ssa_result_summary.py

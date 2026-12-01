@@ -5,6 +5,9 @@ import sys
 import numpy as np
 import pandas as pd
 
+from tseda.dataloader.kmds_data_loader import KMDSDataLoader
+from tseda.notebook_api import NotebookThreeStepAPI
+
 MODULE_PATH = Path(__file__).parents[1] / "experiments" / "run_simulation_study.py"
 SPEC = importlib.util.spec_from_file_location("run_simulation_study", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
@@ -21,6 +24,7 @@ _case_key = MODULE._case_key
 _load_checkpoint = MODULE._load_checkpoint
 _append_checkpoint = MODULE._append_checkpoint
 validate_checkpoint = MODULE.validate_checkpoint
+simulate = MODULE.simulate
 
 
 def test_simulation_study_smoke_outputs_are_complete(tmp_path: Path) -> None:
@@ -32,6 +36,21 @@ def test_simulation_study_smoke_outputs_are_complete(tmp_path: Path) -> None:
     rows = [row for case in cases for row in run_case(case)]
     results = pd.DataFrame(rows)
     summary = summarize(results)
+    evidence_path = tmp_path / "simulation_evidence.rdf"
+    evidence_run_ids = []
+    for case in cases:
+        simulated = simulate(case)
+        api = NotebookThreeStepAPI(simulated.observed)
+        record = api.build_evidence_record(
+            dataset_name=f"{case.scenario}:{case.subtype}:{case.replication}",
+            data_source="synthetic_simulation",
+            analysis_purpose="simulation-study process classification",
+            downstream_use="simulation validation",
+        )
+        assert record["input"]["observation_count"] == case.sample_length
+        assert record["decision"]["state"] in {"proceed", "stop", "qualify"}
+        saved = api.save_evidence_record(evidence_path, record=record)
+        evidence_run_ids.append(saved["run_id"])
 
     assert len(cases) == 4
     assert len(results) == len(cases)
@@ -48,6 +67,10 @@ def test_simulation_study_smoke_outputs_are_complete(tmp_path: Path) -> None:
         "# Synthetic Data Study Results"
     )
     assert "\\begin{tabular}" in latex_path.read_text(encoding="utf-8")
+    assert [
+        record["run_id"]
+        for record in KMDSDataLoader(str(evidence_path)).load_analysis_records()
+    ] == evidence_run_ids
 
 
 def test_simulation_checkpoint_can_be_resumed(tmp_path: Path) -> None:

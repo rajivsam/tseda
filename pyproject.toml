@@ -1,6 +1,6 @@
 [project]
 name = "tseda"
-version = "3.3"
+version = "3.4"
 description = "A package for exploration of regularly sampled time series."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -20,6 +20,7 @@ dependencies = [
   "kaggle>=2.0.0",
   "kdepy>=1.1.12",
   "kmds>=0.3.1",
+  "importlib-resources>=7.0",
   "matplotlib>=3.10.8",
   "numpy>=2.4.0",
   "pandas>=2.3.3",

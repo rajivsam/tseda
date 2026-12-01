@@ -44,6 +44,12 @@ from tseda.decomposition.ssa_result_summary import SSAResultSummary
 from tseda.change_point.change_point_estimator import PELT_ChangePointEstimator
 from tseda.config.config_loader import ConfigurationManager
 from tseda.decomposition.process_guidance import stochastic_persistence_stop_message
+from tseda.evidence_capture import (
+    build_evidence_record,
+    build_failure_evidence_record,
+    compute_pelt_regime_boundaries,
+)
+from tseda.data_writers.kmds_writer import save_evidence_record as persist_evidence_record
 from tseda.segmentation.pelt_segmentation import (
     build_adjusted_analysis_segment,
     get_short_segment_confirmation_message,
@@ -51,9 +57,6 @@ from tseda.segmentation.pelt_segmentation import (
     resolve_minimum_segment_points,
     select_pelt_model,
 )
-from kmds.ontology.kmds_ontology import *
-from kmds.tagging.tag_types import ExploratoryTags
-from kmds.ontology.intent_types import IntentType
 
 # Use a non-interactive backend since figures are rendered to buffers in callbacks.
 matplotlib.use('Agg')
@@ -1027,16 +1030,185 @@ def populate_observation_text(
         except Exception:
             return dash.no_update
 
-    if series is None or len(series) == 0 or window_size <= 0:
+    if uploaded_file is None or series is None or len(series) == 0 or window_size <= 0:
         return dash.no_update
 
     try:
-        # Use the live ssa_obj so that reconstruction / Durbin-Watson results are included.
         active_ssa = ssa_obj if ssa_obj is not None else SSADecomposition(series, window_size)
-        summary = SSAResultSummary(ssa_obj=active_ssa, series=series, window_size=window_size)
+        summary = SSAResultSummary(
+            ssa_obj=active_ssa,
+            series=series,
+            window_size=window_size,
+        )
         return summary.build_observation_text()
     except Exception:
         return dash.no_update
+
+
+def _evidence_regime_boundaries(
+    full_series: pd.Series,
+) -> list[tuple[int, int]]:
+    """Return PELT regime boundaries without mutating the UI's active series."""
+    return compute_pelt_regime_boundaries(full_series)
+
+
+def build_ui_evidence_record(
+    observations: str | None = None,
+    uploaded_file: dict[str, str] | None = None,
+    segment_selection: dict[str, object] | None = None,
+) -> dict[str, Any]:
+    """Build the same canonical evidence payload exposed by the notebook API."""
+    global series, window_size, ssa_obj
+    analyst_note = (observations or "").strip() or None
+    if (
+        uploaded_file is None
+        or series is None
+        or len(series) == 0
+        or window_size <= 0
+    ):
+        return build_failure_evidence_record(
+            error="No completed analysis state is available.",
+            stage="computation",
+            code="analysis_state_unavailable",
+            entry_point="dash",
+            analyst_note=analyst_note,
+        )
+
+    full_series = series
+    if uploaded_file and uploaded_file.get("contents"):
+        try:
+            full_series = parse_uploaded_series(
+                contents=uploaded_file["contents"],
+                filename=uploaded_file.get("filename", "uploaded.csv"),
+                max_file_lines=MAX_FILE_LINES,
+            )
+        except (TypeError, ValueError) as exc:
+            return build_failure_evidence_record(
+                error=exc,
+                stage="input",
+                code="input_reconstruction_failed",
+                entry_point="dash",
+                analyst_note=analyst_note,
+                input_metadata={
+                    "input_file_name": uploaded_file.get("filename"),
+                    "observation_count": len(series),
+                },
+            )
+
+    boundaries = _evidence_regime_boundaries(full_series)
+    selected_index = int(
+        (segment_selection or {}).get("segment_index", len(boundaries) - 1)
+    )
+    selected_index = min(max(selected_index, 0), len(boundaries) - 1)
+    raw_selected = boundaries[selected_index]
+    adjustment = _resolve_segment_adjustment(
+        full_series,
+        boundaries,
+        selected_index,
+    )[1]
+    selected_bounds = (
+        tuple(adjustment["selected_segment"])
+        if adjustment.get("is_adjusted") and selected_index == len(boundaries) - 1
+        else raw_selected
+    )
+    active_series = full_series.iloc[selected_bounds[0] : selected_bounds[1]]
+    active_window = min(
+        int(SamplingProp(active_series)._freq_window or window_size or 2),
+        len(active_series) // 2,
+    )
+    active_ssa = ssa_obj
+    if (
+        active_ssa is None
+        or len(getattr(active_ssa, "_series", [])) != len(active_series)
+        or int(getattr(active_ssa, "_window", active_window)) != int(window_size)
+    ):
+        active_ssa = SSADecomposition(active_series, int(window_size))
+    full_window = min(
+        int(SamplingProp(full_series)._freq_window or window_size or 2),
+        len(full_series) // 2,
+    )
+    full_ssa = SSADecomposition(full_series, full_window)
+    active_assessment = active_ssa.get_process_analysis(
+        scope="active_regime"
+    ).to_dict()
+    full_assessment = full_ssa.get_process_analysis(scope="full_series").to_dict()
+    grouping = getattr(active_ssa, "_recon", None)
+    generated_narrative = SSAResultSummary(
+        active_ssa,
+        active_series,
+        int(getattr(active_ssa, "_window", active_window)),
+    ).build_observation_text()
+    advisor_model = select_pelt_model(
+        full_series.to_numpy(dtype=float),
+        component_type="trend",
+    )
+
+    return build_evidence_record(
+        active_series,
+        full_series=full_series,
+        process_assessment={
+            "full_series": full_assessment,
+            "active_regime": active_assessment,
+        },
+        ssa_object=active_ssa,
+        grouping=grouping,
+        raw_boundaries=boundaries,
+        selected_boundaries=selected_bounds,
+        segment_adjustment=adjustment,
+        advisor_model=advisor_model,
+        selected_model="l2",
+        model_selection_source="automatic",
+        entry_point="dash",
+        dataset_name=active_series.name,
+        data_source="uploaded_file",
+        input_file_name=(uploaded_file or {}).get("filename"),
+        generated_narrative=generated_narrative,
+        analyst_note=analyst_note,
+        adjusted_final_regime_accepted=bool(
+            (segment_selection or {}).get("accepted")
+        )
+        if segment_selection is not None
+        else None,
+    )
+
+
+def populate_evidence_preview(
+    current_step: int,
+    analysis_complete: bool,
+    uploaded_file: dict[str, str] | None,
+    segment_selection: dict[str, object] | None = None,
+) -> Any:
+    """Preview the decision and key warnings before the explicit KMDS save."""
+    if current_step != 3 or not bool(analysis_complete):
+        return dash.no_update
+    try:
+        record = build_ui_evidence_record(
+            uploaded_file=uploaded_file,
+            segment_selection=segment_selection,
+        )
+    except (TypeError, ValueError) as exc:
+        return dbc.Alert(f"Evidence preview unavailable: {exc}", color="danger")
+    decision = record["decision"]
+    warnings = [
+        item["message"]
+        for item in record["errors"]
+        if item.get("severity") == "warning"
+    ]
+    return html.Div([
+        html.P([html.Strong("Decision: "), str(decision["state"])]),
+        html.P([html.Strong("Scope: "), str(decision["scope"])]),
+        html.P([html.Strong("Reason codes: "), ", ".join(decision["reason_codes"])]),
+        html.P([html.Strong("Reason: "), str(decision["reason"])]),
+        html.P(
+            [html.Strong("Warnings: "), "; ".join(warnings) or "None"],
+            className="text-muted",
+        ),
+        html.Small(
+            f"Evidence schema {record['schema_version']}; "
+            "run ID is assigned when this preview is built.",
+            className="text-muted",
+        ),
+    ])
 
 
 def update_segment_advice(
@@ -1440,8 +1612,10 @@ def save_kmds_knowledge_base(
     observations: str | None,
     file_dir: str | None,
     file_name: str | None,
+    uploaded_file: dict[str, str] | None = None,
+    segment_selection: dict[str, object] | None = None,
 ) -> Any:
-    """Create a KMDS knowledge base file with the current observations."""
+    """Create or update a KMDS knowledge base with one canonical evidence record."""
     if not confirm_clicks:
         return dash.no_update
 
@@ -1467,21 +1641,27 @@ def save_kmds_knowledge_base(
         return dbc.Alert(f"{validation_error} Please try again.", color="danger", dismissable=True)
 
     full_path = os.path.join(file_dir, file_name)
+    kb_existed = os.path.exists(full_path)
 
     try:
-        exp_obs_list = []
-        e1 = ExploratoryObservation(namespace=onto)
-        e1.finding = observations
-        e1.finding_sequence = 1
-        e1.exploratory_observation_type = ExploratoryTags.DATA_QUALITY_OBSERVATION.value
-        e1.intent = IntentType.DATA_UNDERSTANDING.value
-        exp_obs_list.append(e1)
-
-        kaw = KnowledgeExtractionExperimentationWorkflow(full_path, namespace=onto)
-        kaw.has_exploratory_observations = exp_obs_list
-        onto.save(file=full_path, format="rdfxml")
-
-        return dbc.Alert(f"Knowledge base saved to: {full_path}", color="success", dismissable=True)
+        record = build_ui_evidence_record(
+            observations=observations,
+            uploaded_file=uploaded_file,
+            segment_selection=segment_selection,
+        )
+        result = persist_evidence_record(record, full_path)
+        if kb_existed:
+            return dbc.Alert(
+                f"Knowledge base updated: {result['destination']} (run_id={result['run_id']})",
+                color="success",
+                dismissable=True,
+            )
+        return dbc.Alert(
+            f"Knowledge base saved to: {result['destination']} "
+            f"(run_id={result['run_id']})",
+            color="success",
+            dismissable=True,
+        )
     except Exception as err:
         return dbc.Alert(f"Failed to save knowledge base: {str(err)}", color="danger", dismissable=True)
 
@@ -1699,6 +1879,17 @@ def register_callbacks(dash_app: dash.Dash) -> None:
     )(populate_observation_text)
 
     dash_app.callback(
+        Output('evidence-capture-preview', 'children'),
+        [
+            Input('step-tracker', 'data'),
+            Input('analysis-complete-store', 'data'),
+            Input('uploaded-file-store', 'data'),
+            Input('segment-selection-store', 'data'),
+        ],
+        prevent_initial_call=True,
+    )(populate_evidence_preview)
+
+    dash_app.callback(
         Output('save-kb-modal', 'is_open'),
         [Input('save-to-kb-btn', 'n_clicks'),
          Input('save-kb-cancel-btn', 'n_clicks'),
@@ -1729,9 +1920,13 @@ def register_callbacks(dash_app: dash.Dash) -> None:
     dash_app.callback(
         Output('save-kb-feedback', 'children'),
         Input('save-kb-confirm-btn', 'n_clicks'),
-        [State('observation-text', 'value'),
-         State('save-dir-input', 'value'),
-         State('save-filename-input', 'value')],
+        [
+            State('observation-text', 'value'),
+            State('save-dir-input', 'value'),
+            State('save-filename-input', 'value'),
+            State('uploaded-file-store', 'data'),
+            State('segment-selection-store', 'data'),
+        ],
         prevent_initial_call=True,
     )(save_kmds_knowledge_base)
 

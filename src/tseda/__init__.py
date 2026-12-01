@@ -26,6 +26,14 @@ from tseda.decomposition.process_diagnostics import (
 	ProcessClassification,
 	DecompositionSuitability,
 )
+from tseda.evidence_capture import (
+	EVIDENCE_SCHEMA_VERSION,
+	EvidenceRecordValidationError,
+	build_evidence_record,
+	build_failure_evidence_record,
+	serialize_evidence_record,
+	validate_evidence_record,
+)
 
 
 def get_agent_instructions() -> str:
@@ -41,7 +49,9 @@ __all__ = [
 	"__version__",
 	"AVAILABLE_BIN_ALGORITHMS",
 	"EXAMPLE_DATASETS",
+	"EVIDENCE_SCHEMA_VERSION",
 	"DEFAULT_MIN_SEGMENT_POINTS",
+	"EvidenceRecordValidationError",
 	"NotebookThreeStepAPI",
 	"DecompositionSuitability",
 	"PeriodicComponent",
@@ -49,6 +59,8 @@ __all__ = [
 	"ProcessAnalysisResult",
 	"ProcessClassification",
 	"SuitabilityResult",
+	"build_evidence_record",
+	"build_failure_evidence_record",
 	"build_adjusted_analysis_segment",
 	"get_short_segment_confirmation_message",
 	"infer_cadence_from_series",
@@ -58,5 +70,7 @@ __all__ = [
 	"load_example_series",
 	"load_series_from_csv",
 	"get_agent_instructions",
+	"serialize_evidence_record",
+	"validate_evidence_record",
 ]
 __version__ = "0.1.7"

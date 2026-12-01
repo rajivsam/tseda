@@ -141,6 +141,15 @@ else:
     print(process["decomposition_suitability"]["reason"])
 
 summary = api.generate_observation_text()
+
+# Build a versioned, machine-readable record without saving it.
+record = api.build_evidence_record(
+    dataset_name="coffee_prices",
+    analyst_note="Reviewed for forecasting suitability.",
+)
+assert api.validate_evidence_record(record) == []
+result = api.save_evidence_record("analysis_kb.rdf", record=record)
+print(result["run_id"])
 ```
 
 For a stochastic-persistence result, `tseda` stops deterministic SSA exploration.
@@ -148,6 +157,13 @@ This guardrail matters because visual smoothing of a pure random walk can create
 pareidolia: apparent trends or cycles that are not deterministic structure. The
 recommended next step is a random-walk, ARIMA/differenced, local-level, or
 state-space model; any residual or innovation series is a separate new analysis.
+
+Evidence capture is explicit: running an analysis does not modify a KMDS
+knowledge base. The UI and notebook API build the same schema-versioned record
+containing input validation, configuration, segmentation, process evidence, the
+decision, reconstruction diagnostics, analyst context, recommendations, warnings,
+and software provenance. Analyst edits remain separate from generated narrative
+text.
 
 ## UI Example Illustrations
 

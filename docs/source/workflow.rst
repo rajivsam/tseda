@@ -298,6 +298,25 @@ The selected knowledge-base directory and file name are stored in application st
 for the active session and are reset when the upload is cleared in the Initial
 Assessment phase.
 
+Saving is explicit and creates one versioned, structured exploratory-observation
+finding. The UI shows the primary decision, scope, reason codes, and warnings before
+save, while the editable analyst note remains separate from the generated narrative.
+New knowledge bases are created and existing knowledge bases are updated atomically;
+legacy plain-text findings remain readable during export.
+
+Notebook callers can use the same capture service:
+
+.. code-block:: python
+
+   record = api.build_evidence_record(
+       dataset_name="monthly_car_sales",
+       analyst_note="Confirmed the operating regime with the process owner.",
+   )
+   errors = api.validate_evidence_record(record)
+   if not errors:
+       saved = api.save_evidence_record("analysis_kb.rdf", record=record)
+       print(saved["run_id"])
+
 AIC-based model selection
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 

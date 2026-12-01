@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from tseda.config.config_loader import ConfigurationManager
+from tseda.dataloader.kmds_data_loader import KMDSDataLoader
 from tseda.notebook_api import NotebookThreeStepAPI, generate_test_dataset_report, load_series_from_csv
 from tseda.segmentation.pelt_segmentation import (
     build_adjusted_analysis_segment,
@@ -103,6 +104,8 @@ def _change_point_summary(change_points: dict[str, list[int]], has_seasonality: 
 
 def test_comprehensive_dataset_test(tmp_path: Path):
     results: list[dict[str, object]] = []
+    evidence_run_ids: list[str] = []
+    evidence_path = tmp_path / "comprehensive_evidence.rdf"
     output_dir = Path(os.getenv("COMPREHENSIVE_TEST_OUTPUT", "data/comprehensive_test"))
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -225,6 +228,36 @@ def test_comprehensive_dataset_test(tmp_path: Path):
                     "component_rows": len(analysis_series),
                 }
             )
+
+        cadence = infer_cadence_from_series(series)
+        segment_count = max(
+            1,
+            min(
+                5,
+                len(series)
+                // max(1, resolve_minimum_segment_points(cadence=cadence)),
+            ),
+        )
+        boundaries = _compute_ui_segment_boundaries(len(series), segment_count)
+        evidence_record = api.build_evidence_record(
+            full_series=series,
+            raw_boundaries=boundaries,
+            selected_boundaries=boundaries[-1],
+            dataset_name=name,
+            data_source="repository_benchmark",
+            input_file_name=dataset_path,
+            analysis_purpose="comprehensive benchmark validation",
+            downstream_use="regression test evidence",
+        )
+        assert evidence_record["input"]["dataset_name"] == name
+        assert evidence_record["input"]["observation_count"] == len(series)
+        assert evidence_record["process_assessment"]["full_series"][
+            "process_classification"
+        ]["label"] == expected["class"]
+        assert evidence_record["process_assessment"]["active_regime"]
+        saved = api.save_evidence_record(evidence_path, record=evidence_record)
+        assert saved["run_id"] == evidence_record["run_id"]
+        evidence_run_ids.append(evidence_record["run_id"])
         results.append(result)
 
     assert len(results) == len(DATASETS)
@@ -234,6 +267,8 @@ def test_comprehensive_dataset_test(tmp_path: Path):
     assert all(row["signal_explained"] >= 0.0 for row in results)
     assert all(row["noise_explained"] >= 0.0 for row in results)
     assert any(row["change_points"] != "none" and row["change_points"] != "rejected" for row in results)
+    loaded_records = KMDSDataLoader(str(evidence_path)).load_analysis_records()
+    assert [record["run_id"] for record in loaded_records] == evidence_run_ids
 
     output_csv = output_dir / "comprehensive_dataset_results.csv"
     output_markdown = output_dir / "comprehensive_dataset_results.md"

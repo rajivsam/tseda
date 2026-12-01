@@ -1,4 +1,5 @@
 import base64
+from pathlib import Path
 
 import dash
 import matplotlib.pyplot as plt
@@ -926,27 +927,12 @@ def test_save_kb_creates_file_and_returns_success(tmp_path, monkeypatch):
     """Integration test: verifies a KMDS KB file is written to disk."""
     saved_paths = []
 
-    class _FakeKAW:
-        def __init__(self, path, namespace):
-            self._path = path
-            self.has_exploratory_observations = []
+    def fake_persist(record, destination):
+        saved_paths.append(destination)
+        Path(destination).write_text("<rdf/>")
+        return {"run_id": record["run_id"], "destination": destination}
 
-    class _FakeOnto:
-        def save(self, file, format):
-            saved_paths.append(file)
-            import pathlib
-            pathlib.Path(file).write_text("<rdf/>")
-
-    class _FakeExploratoryObservation:
-        def __init__(self, namespace):
-            self.finding = None
-            self.finding_sequence = None
-            self.exploratory_observation_type = None
-            self.intent = None
-
-    monkeypatch.setattr(ui, "onto", _FakeOnto())
-    monkeypatch.setattr(ui, "ExploratoryObservation", _FakeExploratoryObservation)
-    monkeypatch.setattr(ui, "KnowledgeExtractionExperimentationWorkflow", _FakeKAW)
+    monkeypatch.setattr(ui, "persist_evidence_record", fake_persist)
 
     kb_file = "test_kb.xml"
     result = ui.save_kmds_knowledge_base(
@@ -964,24 +950,10 @@ def test_save_kb_creates_file_and_returns_success(tmp_path, monkeypatch):
 
 
 def test_save_kb_handles_exception_gracefully(tmp_path, monkeypatch):
-    class _BrokenOnto:
-        def save(self, file, format):
-            raise RuntimeError("disk full")
+    def fail_persist(record, destination):
+        raise RuntimeError("disk full")
 
-    class _FakeExploratoryObservation:
-        def __init__(self, namespace):
-            self.finding = None
-            self.finding_sequence = None
-            self.exploratory_observation_type = None
-            self.intent = None
-
-    class _FakeKAW:
-        def __init__(self, path, namespace):
-            self.has_exploratory_observations = []
-
-    monkeypatch.setattr(ui, "onto", _BrokenOnto())
-    monkeypatch.setattr(ui, "ExploratoryObservation", _FakeExploratoryObservation)
-    monkeypatch.setattr(ui, "KnowledgeExtractionExperimentationWorkflow", _FakeKAW)
+    monkeypatch.setattr(ui, "persist_evidence_record", fail_persist)
 
     result = ui.save_kmds_knowledge_base(
         confirm_clicks=1,

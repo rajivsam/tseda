@@ -173,7 +173,11 @@ def build_logging_layout() -> html.Div:
                 ]),
             ]),
         ], className="mb-4"),
-        dbc.Textarea(id="observation-text", placeholder="Enter your expert observations here...", style={"height": "200px"}),
+        dbc.Card([
+            dbc.CardHeader(html.H5("Evidence Capture Preview", className="mb-0")),
+            dbc.CardBody(html.Div(id="evidence-capture-preview")),
+        ], className="mb-3"),
+        dbc.Textarea(id="observation-text", placeholder="Add analyst notes here...", style={"height": "200px"}),
         dbc.Button("Save to Knowledge Base", id="save-to-kb-btn", color="success", className="mt-3"),
         html.Div(id="save-kb-feedback", className="mt-2"),
         dbc.Modal([

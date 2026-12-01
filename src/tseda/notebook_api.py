@@ -17,6 +17,15 @@ import plotly.graph_objects as go
 from scipy import stats
 
 from tseda.config.config_loader import ConfigurationManager
+from tseda.change_point.change_point_estimator import PELT_ChangePointEstimator
+from tseda.evidence_capture import (
+    assert_valid_evidence_record,
+    build_evidence_record as build_canonical_evidence_record,
+    build_failure_evidence_record,
+    serialize_evidence_record,
+    validate_evidence_record,
+    compute_pelt_regime_boundaries,
+)
 from tseda.decomposition.process_guidance import stochastic_persistence_stop_message
 from tseda.decomposition.ssa_decomposition import SSADecomposition
 from tseda.decomposition.ssa_result_summary import SSAResultSummary
@@ -59,13 +68,45 @@ EXAMPLE_DATASETS: dict[str, str] = {
 }
 
 
-def _compute_ui_segment_boundaries(total_points: int, segment_count: int) -> list[tuple[int, int]]:
+def _compute_ui_segment_boundaries(
+    total_points: int,
+    segment_count: int,
+    source_series: pd.Series | None = None,
+) -> list[tuple[int, int]]:
     """Mirror the UI boundary selection logic for the selected analysis segment."""
     if total_points <= 0:
         return []
 
     cap = max(1, int(segment_count))
     cap = min(cap, 5)
+    active_series = source_series
+    if (
+        isinstance(active_series, pd.Series)
+        and len(active_series) == total_points
+        and total_points > 1
+    ):
+        try:
+            labels = PELT_ChangePointEstimator(
+                active_series,
+                model="l2",
+            ).predict_series()
+            raw_breaks = [
+                index
+                for index in range(1, total_points)
+                if labels.iloc[index] != labels.iloc[index - 1]
+            ]
+            if raw_breaks:
+                if len(raw_breaks) > cap - 1:
+                    step = max(1, len(raw_breaks) // max(1, cap - 1))
+                    raw_breaks = sorted(set(raw_breaks[::step] + [raw_breaks[-1]]))
+                boundaries = []
+                start = 0
+                for end in [*raw_breaks, total_points]:
+                    boundaries.append((start, int(end)))
+                    start = int(end)
+                return boundaries
+        except (TypeError, ValueError):
+            pass
     if cap <= 1:
         return [(0, total_points)]
 
@@ -560,6 +601,7 @@ class NotebookThreeStepAPI:
             ValueError: If a valid default window cannot be inferred.
         """
         ConfigurationManager.load_config()
+        self._input_series = series.copy()
         self._series = self._validate_series(series)
         self._sampling = SamplingProp(self._series)
 
@@ -575,6 +617,8 @@ class NotebookThreeStepAPI:
         self._ssa: SSADecomposition | None = None
         self._grouping: dict[str, list[int]] | None = None
         self._summary: SSAResultSummary | None = None
+        self._window_history: list[int] = []
+        self._manual_configuration_overrides: list[dict[str, Any]] = []
         self._build_decomposition(self._window, apply_window_refinement=apply_window_refinement)
 
     @staticmethod
@@ -592,7 +636,11 @@ class NotebookThreeStepAPI:
         """
         values = pd.to_numeric(series, errors="coerce")
         index = pd.to_datetime(series.index, errors="coerce")
-        cleaned = pd.Series(values.values, index=index).dropna().sort_index()
+        cleaned = pd.Series(
+            values.values,
+            index=index,
+            name=series.name,
+        ).dropna().sort_index()
         if cleaned.empty:
             raise ValueError("Series must contain at least one valid datetime/value observation.")
         return cleaned
@@ -609,6 +657,197 @@ class NotebookThreeStepAPI:
             Deep copy of the currently loaded ``tseda_config.yaml`` content.
         """
         return deepcopy(ConfigurationManager.load_config())
+
+    @staticmethod
+    def validate_evidence_record(record: Mapping[str, Any]) -> list[str]:
+        """Return all validation errors for a canonical KMDS evidence record."""
+        return validate_evidence_record(record)
+
+    @staticmethod
+    def build_failure_evidence_record(
+        error: BaseException | str,
+        *,
+        code: str = "analysis_failed",
+        stage: str = "validation",
+        entry_point: str = "programmatic",
+        analyst_note: str | None = None,
+        input_metadata: Mapping[str, Any] | None = None,
+        validation: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Create a canonical failure record without requiring a valid analysis."""
+        return build_failure_evidence_record(
+            error=error,
+            code=code,
+            stage=stage,
+            entry_point=entry_point,
+            analyst_note=analyst_note,
+            input_metadata=input_metadata,
+            validation=validation
+            or {
+                "status": "invalid",
+                "checks": [
+                    {
+                        "name": stage,
+                        "result": "fail",
+                        "failure_code": code,
+                        "corrective_action": "Correct the reported problem and rerun the analysis.",
+                        "continued": False,
+                        "count": None,
+                    }
+                ],
+                "analysis_continued": False,
+            },
+        )
+
+    def build_evidence_record(
+        self,
+        *,
+        analyst_note: str | None = None,
+        analysis_purpose: str | None = None,
+        downstream_use: Sequence[str] | str | None = None,
+        dataset_name: str | None = None,
+        data_source: str | None = None,
+        input_file_name: str | None = None,
+        full_series: pd.Series | None = None,
+        entry_point: str = "notebook_api",
+        raw_boundaries: Sequence[tuple[int, int]] | None = None,
+        selected_boundaries: tuple[int, int] | None = None,
+        segment_adjustment: Mapping[str, Any] | None = None,
+        selected_pelt_model: str | None = None,
+        pelt_model_source: str = "automatic",
+        adjusted_final_regime_accepted: bool | None = None,
+        run_monte_carlo: bool = False,
+        additional_errors: Sequence[Mapping[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Build the canonical KMDS record without mutating a knowledge base."""
+        full_series = (
+            self._validate_series(full_series)
+            if full_series is not None
+            else self._series
+        )
+        advisor_model = self.get_segment_model_advice(full_series)
+        boundaries = list(
+            raw_boundaries or compute_pelt_regime_boundaries(full_series)
+        )
+        if segment_adjustment is None:
+            segment_adjustment = build_adjusted_analysis_segment(
+                full_series,
+                segments=boundaries,
+                min_points=resolve_minimum_segment_points(
+                    cadence=infer_cadence_from_series(full_series),
+                    series=full_series,
+                ),
+                half_life=float(ConfigurationManager.get("segmentation.final_segment_half_life", 30.0)),
+                threshold=float(ConfigurationManager.get("segmentation.final_segment_weight_threshold", 0.95)),
+                cadence=infer_cadence_from_series(full_series),
+            )
+        if selected_boundaries is None:
+            active_locations = full_series.index.get_indexer(self._series.index)
+            if (
+                np.all(active_locations >= 0)
+                and len(active_locations)
+                and len(active_locations) < len(full_series)
+            ):
+                selected_boundaries = (
+                    int(active_locations.min()),
+                    int(active_locations.max()) + 1,
+                )
+            else:
+                adjusted_boundaries = segment_adjustment.get("selected_segment")
+                selected_boundaries = (
+                    tuple(map(int, adjusted_boundaries))
+                    if adjusted_boundaries
+                    else tuple(boundaries[-1])
+                )
+        active_series = full_series.iloc[
+            selected_boundaries[0] : selected_boundaries[1]
+        ]
+        if self._series.equals(active_series):
+            active_api = self
+            active_ssa = self._ensure_ssa()
+            active_grouping = self._grouping
+            active_window_history = self._window_history
+        else:
+            active_api = NotebookThreeStepAPI(
+                active_series,
+                window=self.get_window(),
+                apply_window_refinement=False,
+            )
+            active_ssa = active_api._ensure_ssa()
+            active_grouping = None
+            active_window_history = active_api._window_history
+        active_process = active_ssa.get_process_analysis(
+            scope="active_regime",
+            run_monte_carlo=run_monte_carlo,
+        ).to_dict()
+        full_api = NotebookThreeStepAPI(
+            full_series,
+            apply_window_refinement=False,
+        )
+        full_process = full_api._ensure_ssa().get_process_analysis(
+            scope="full_series",
+            run_monte_carlo=run_monte_carlo,
+        ).to_dict()
+        record = build_canonical_evidence_record(
+            active_series,
+            full_series=full_series,
+            input_series=full_series,
+            process_assessment={
+                "full_series": full_process,
+                "active_regime": active_process,
+            },
+            ssa_object=active_ssa,
+            grouping=active_grouping,
+            window_history=active_window_history,
+            raw_boundaries=boundaries,
+            selected_boundaries=selected_boundaries,
+            segment_adjustment=segment_adjustment,
+            advisor_model=advisor_model,
+            selected_model=selected_pelt_model or advisor_model,
+            model_selection_source=pelt_model_source,
+            entry_point=entry_point,
+            dataset_name=dataset_name,
+            data_source=data_source,
+            input_file_name=input_file_name,
+            generated_narrative=SSAResultSummary(
+                active_ssa,
+                active_series,
+                int(getattr(active_ssa, "_window", self.get_window())),
+            ).build_observation_text(),
+            analyst_note=analyst_note,
+            manual_configuration_overrides=self._manual_configuration_overrides,
+            adjusted_final_regime_accepted=adjusted_final_regime_accepted,
+            analysis_purpose=analysis_purpose,
+            downstream_use=downstream_use,
+            additional_errors=additional_errors,
+        )
+        return record
+
+    def serialize_evidence_record(self, record: Mapping[str, Any]) -> str:
+        """Serialize an evidence record in canonical compact JSON form."""
+        assert_valid_evidence_record(record)
+        return serialize_evidence_record(record)
+
+    def save_evidence_record(
+        self,
+        destination: str | Path,
+        *,
+        record: Mapping[str, Any] | None = None,
+        **capture_context: Any,
+    ) -> dict[str, str]:
+        """Build (when needed), validate, and save an evidence record to KMDS."""
+        from tseda.data_writers.kmds_writer import save_evidence_record
+
+        payload = dict(record) if record is not None else self.build_evidence_record(**capture_context)
+        return save_evidence_record(payload, destination)
+
+    def save_kmds_record(
+        self,
+        destination: str | Path,
+        **capture_context: Any,
+    ) -> dict[str, str]:
+        """Compatibility alias for saving a canonical record to KMDS."""
+        return self.save_evidence_record(destination, **capture_context)
 
     def get_grouping_heuristic_configuration(self) -> dict[str, Any]:
         """Return grouping heuristic configuration used for SSA auto-grouping.
@@ -806,6 +1045,7 @@ class NotebookThreeStepAPI:
         self._ssa = ssa
         self._grouping = None
         self._summary = None
+        self._window_history.append(selected_window)
 
     def get_window(self) -> int:
         """Get the current SSA window size used by the decomposition.
@@ -830,6 +1070,9 @@ class NotebookThreeStepAPI:
         """
         if int(window) <= 0:
             raise ValueError("window must be a positive integer.")
+        self._manual_configuration_overrides.append(
+            {"setting": "ssa_window", "value": int(window), "source": "analyst"}
+        )
         self._build_decomposition(int(window), apply_window_refinement=apply_window_refinement)
         return self.get_window()
 
@@ -983,6 +1226,15 @@ class NotebookThreeStepAPI:
                 f"{process_analysis.decomposition_suitability.reason}."
             )
         grouping_payload = dict(grouping_config) if grouping_config is not None else None
+        if grouping_payload is not None:
+            self._manual_configuration_overrides.extend(
+                {
+                    "setting": f"grouping_heuristic.{key}",
+                    "value": value,
+                    "source": "analyst",
+                }
+                for key, value in grouping_payload.items()
+            )
         grouping, dw_satisfied = ssa.suggest_reconstruction_groups(grouping_config=grouping_payload)
         self._grouping = {k: list(v) for k, v in grouping.items()}
         self._summary = None
@@ -1208,6 +1460,13 @@ class NotebookThreeStepAPI:
             raise ValueError("At least one non-empty grouping entry is required.")
 
         ssa.set_reconstruction(normalized)
+        self._manual_configuration_overrides.append(
+            {
+                "setting": "reconstruction_grouping",
+                "value": deepcopy(normalized),
+                "source": "analyst",
+            }
+        )
         self._grouping = normalized
         self._summary = None
         return self.get_grouping()
