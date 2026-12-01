@@ -176,6 +176,20 @@ or seasonality. The classifier must distinguish that concentration from
 stochastic persistence and, for periodicity, verify a real oscillatory pair
 rather than accepting a single smooth or concentrated mode.
 
+### Persistence indicators
+
+At least five of the six indicators below must support persistence under the
+standard scoring rule.
+
+| Indicator | Expected behavior |
+|---|---|
+| Leading-mode concentration | The leading SSA eigenvalue explains at least 50% of the spectrum, indicating that one smooth low-frequency mode dominates the level series. |
+| Power-law-like eigenvalue decay | The eigenvalue-decay slope is below \(-1.5\), close to the configured target of \(-2.0\), and the power-law fit has \(R^2 \ge 0.90\). |
+| Leading EOF smoothness | The leading eigenvector varies slowly, with mean absolute adjacent change no greater than 0.02. |
+| Concentration after differencing | First differences no longer retain the same dominant spectral concentration; the effective leading-mode concentration is at or below 0.55. |
+| ADF level/difference behavior | The ADF test does not reject the unit-root null on the level series at the configured significance level, but rejects it on the first differences. |
+| KPSS evidence | The KPSS test rejects level stationarity at the configured significance level. Together with the ADF evidence, this supports nonstationary or near-nonstationary persistence in the level series. |
+
 ## Classification table
 
 | Category | What it means | Typical evidence | Suggested processing | Deterministic SSA status |

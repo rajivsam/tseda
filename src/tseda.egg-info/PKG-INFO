@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: tseda
-Version: 3.4
+Version: 3.5
 Summary: A package for exploration of regularly sampled time series.
 License-Expression: MIT
 Keywords: time-series,ssa,dash,analytics,decomposition
