@@ -1,460 +1,404 @@
-# Phase 2, Item 4: `tseda` Synthetic Classifier Study
+# Synthetic Data Studies of `tseda`
 
 ## Purpose
 
-This study evaluates the blind-spot profile of `tseda`'s exploratory
-classifier. It does not ask which decomposition library best fits a supplied
-component model. That question belongs to Item 3's separate cross-method
-validation in
-[comparison_validation_similar_methods.md](comparison_validation_similar_methods.md).
+Synthetic studies are used to establish where `tseda` is reliable, where its
+interpretation becomes ambiguous, and which failure modes require analyst
+intervention. They complement tests on observational data by providing a known
+data-generating process (DGP). A disagreement with the ground truth can
+therefore be attributed to the method rather than to uncertainty about the
+underlying process.
 
-The two studies form a combined classifier-validation profile:
+The purpose is not to rank `tseda` against alternative smoothers or
+decomposition libraries. It is to ask whether an analyst-guided workflow can
+recognize the process before making a semantic interpretation. In particular,
+the study distinguishes among stochastic persistence, deterministic trend,
+stable periodicity, local or terminal periodicity, and a change in residual
+variance.
 
-- [Synthetic process-identification studies](synthetic_data_studies.md) test
-  what `tseda` does against known DGPs, including AR persistence, local
-  periodicity, and variance shifts.
-- [Cross-method validation](comparison_validation_similar_methods.md) checks
-  whether accepted real-data reconstructions are broadly consistent with
-  established decomposition methods once the alternatives receive the required
-  period information.
+The results should be interpreted as an operating-characteristics study.
+They identify cases in which a process claim is well supported and cases in
+which the output should be treated as a prompt for further analysis rather
+than as a final conclusion.
 
-Together, they distinguish classifier strengths and blind spots from secondary
-differences in reconstruction fit.
+## Experimental setup
 
-The questions here are:
+### Factorial design
 
-1. What kind of process generated the series?
-2. What should `tseda` identify before or during decomposition?
-3. What did it actually identify?
-4. What blind spot does a mismatch expose, and when should an analyst request
-   secondary validation?
+The full design contains 6,000 independent synthetic series:
 
-The study uses 200 replications per design cell, sample lengths
-\(N \in \{60,150,400\}\), and, for signal-bearing DGPs,
-\(SNR \in \{2,5,10\}\). It contains 6,000 unique DGP cells.
+- 200 replications per experimental cell;
+- sample lengths \(N \in \{60, 150, 400\}\);
+- signal-to-noise ratios \(SNR \in \{2, 5, 10\}\) for signal-bearing cases;
+- a stationary AR(1) null control without an SNR factor.
 
-> [!IMPORTANT]
-> **This is a study of `tseda`'s classifier, not a competition between
-> smoothers.** Every DGP enters the tool without a supplied trend, period,
-> component count, or expected change point. The important result is the
-> process diagnosis and its limitations. Component RMSE is supporting evidence
-> only.
-
-> [!IMPORTANT]
-> **Insufficient, noisy, or irregular local evidence drives many of the
-> difficult cases, but “longer is always better” is not verified.** A periodic
-> claim needs enough repetitions, and a regime or variance diagnosis needs
-> enough observations on both sides of a boundary. These are fundamental
-> identifiability constraints for nearly any decomposition or classification
-> method, so secondary or domain-informed validation is advisable when the
-> relevant evidence is short or unstable.
->
-> The simulation also exposes two qualifications. AR(1) `Trend` ambiguity
-> becomes **more** frequent as total \(N\) increases because persistence is
-> estimated more confidently. The terminal-cycle result becomes worse as a
-> longer full-series history increasingly dilutes the local 35% regime.
-> Therefore, the important quantity is not total sample length alone; it is the
-> amount and stability of evidence supporting the particular process claim.
-
-## What `tseda` is expected to do
-
-For each replication, the evaluation records:
-
-- **Suitability:** whether deterministic decomposition is considered
-  defensible.
-- **Process evidence:** whether periodicity is verified.
-- **Grouping:** whether the reconstruction assigns components to trend and/or
-  seasonality.
-- **Residual quality:** whether Durbin-Watson is in `[1.5, 2.5]`.
-- **Change detection:** whether variance-change evidence is found where one
-  exists, and whether it is absent where one does not.
-
-Grouping and process evidence are deliberately reported separately. A
-component named `Trend` is not automatically proof of a deterministic trend.
-Likewise, rejecting a full-series decomposition can be a useful result when
-the interesting behavior is regime-specific.
-
-### How to interpret Durbin-Watson
-
-Durbin-Watson (DW) is a conditional residual diagnostic, not a classifier
-accuracy score. It is reported only when `tseda` accepts a series and produces a
-reconstruction. A DW outside `[1.5, 2.5]` means that the accepted residual
-retains serial dependence; it does not alone prove the process classification
-wrong. Conversely, DW near 2 can coexist with a wrong semantic label.
-
-Noise level changes the meaning and sensitivity of the statistic:
-
-- At low SNR, the residual is dominated by comparatively large white-noise
-  variation, making DW close to 2 if the decomposition separates the signal.
-- At high SNR, the true noise is small. Even modest deterministic leakage can
-  dominate that residual and move DW away from 2.
-- Rejected series have no accepted reconstruction residual. DW is therefore
-  unavailable for them rather than being calculated from the raw series.
-- Values near the boundaries are diagnostics, not pass/fail proof of
-  decomposition truth.
-
-DW should identify possible under-reconstruction after a process claim is made,
-not replace suitability, period verification, or correct process labeling.
-
-## 1. Stationary AR(1) persistence
-
-### Generating process
+Noise is additive Gaussian noise. For a deterministic signal \(s_t\), its
+standard deviation is used to define the noise standard deviation as
 
 \[
-x_t=0.8x_{t-1}+\epsilon_t,\qquad \epsilon_t\sim N(0,1)
+\sigma_\epsilon = \frac{\operatorname{sd}(s_t)}{\sqrt{SNR}}.
 \]
 
-The initial value is drawn from the stationary distribution. There is no
-deterministic trend and no seasonal term. Because \(|0.8|<1\), the process has
-zero mean, constant variance, and autocorrelation \(0.8^k\).
-
-Individual realizations can nevertheless appear locally trend-like because
-successive observations are strongly correlated. That is **stochastic
-persistence**, not a deterministic trend.
-
-### Desired diagnosis
-
-`tseda` should identify persistent red noise or otherwise refuse a deterministic
-decomposition. It should not claim deterministic trend or a recurring seasonal
-cycle. A meaningful exploratory result is “persistent/stochastic,”
-“indeterminate,” or “not suitable,” rather than a fabricated trend/seasonality
-story.
-
-### Observed behavior
-
-| N | Suitable | Group labeled Trend | Group labeled Seasonality | Verified period | DW convergence |
-|---:|---:|---:|---:|---:|---:|
-| 60 | 55.0% | 50.0% | 14.5% | 14.5% | 90.9% |
-| 150 | 96.0% | 93.5% | 24.0% | 24.0% | 97.4% |
-| 400 | 99.0% | 99.0% | 28.5% | 29.5% | 93.4% |
-
-Across the complete AR(1) design:
-
-- suitability passed in 83.3% of replications;
-- a reconstruction `Trend` group appeared in 80.8%;
-- a `Seasonality` group appeared in 22.3%;
-- a period was verified in 22.7%.
-
-### Classifier blind spot
-
-The suitability gate often accepts persistent stationary noise, and the
-grouping stage then labels its low-frequency autocorrelation as `Trend`.
-This rate grows with sample length, not because the DGP acquires a trend, but
-because longer realizations provide stronger estimates of persistent
-low-frequency structure.
-
-This is the report's clearest semantic blind spot:
-
-> The current `Trend` reconstruction label does not reliably distinguish a
-> deterministic trend from stochastic persistence.
-
-The high conditional DW rates do not validate these semantic labels. A
-reconstruction can separate persistence well enough to leave a white-noise
-residual while still calling the captured stochastic component `Trend`.
-
-Seasonal false positives are lower than trend false positives, but the
-approximately 23% rate remains material.
-
-### Analyst response
-
-For a strongly persistent series, inspect:
-
-- differenced-series behavior;
-- ADF/KPSS evidence;
-- random-walk or stochastic-persistence warnings;
-- whether a low-frequency reconstruction component survives differencing.
-
-Treat the `Trend` label as an initial descriptive label, not a claim that a
-deterministic trend has been established. Secondary process validation is
-recommended.
-
-## 2. Nonlinear trend plus stable seasonality
-
-### Generating process
-
-\[
-y_t=T(t)+3\sin(2\pi t/7)+\epsilon_t
-\]
-
-where \(T(t)\) is a smooth deterministic logistic curve and noise is scaled to
-the requested SNR.
-
-The series therefore has:
-
-- deterministic low-frequency trend;
-- a stable seven-observation periodic component;
-- additive noise.
-
-### Desired diagnosis
-
-`tseda` should:
-
-- accept the series as suitable;
-- verify a period near 7;
-- recover a seasonal component;
-- retain enough low-frequency structure to represent the nonlinear trend;
-- produce residual behavior consistent with the remaining noise.
-
-### Observed behavior
-
-| N | Suitable | Group labeled Trend | Group labeled Seasonality | Verified period | DW convergence |
-|---:|---:|---:|---:|---:|---:|
-| 60 | 100.0% | 29.5% | 99.8% | 100.0% | 60.0% |
-| 150 | 100.0% | 18.8% | 100.0% | 100.0% | 64.5% |
-| 400 | 100.0% | 14.0% | 100.0% | 100.0% | 64.5% |
-
-Across all lengths and SNRs:
-
-- suitability: 100.0%;
-- verified period near 7: 100.0%;
-- seasonal grouping: 99.9%;
-- trend grouping: 20.8%;
-- conditional DW convergence: 63.0%;
-- mean seasonal RMSE: 0.195;
-- mean trend RMSE: 0.239.
-
-### Classifier strength
-
-Periodic-process identification is the strongest result in the study.
-`tseda` finds the seven-point cycle in every replication without being supplied
-the period, and the seasonal reconstruction is consistently supported.
-
-### Classifier blind spot
-
-The weakness is separation of trend from seasonality. Although suitability and
-period verification are almost perfect, only 20.8% of reconstructions retain a
-group explicitly named `Trend`. The seasonal pair dominates the grouping, and
-low-frequency trend structure may be distributed among other components or
-insufficiently emphasized.
-
-The low-frequency DGP is therefore recovered numerically more often than its
-semantic `Trend` label suggests. This is a labeling/grouping gap, not a failure
-to recognize the periodic process.
-
-Residual DW convergence is also moderate rather than universal. A verified
-period should not be interpreted as complete residual adequacy.
-
-It is strongly SNR-dependent: convergence is 89%–100% at SNR 2, 67.5%–73.5%
-at SNR 5, and 20.5%–23.5% at SNR 10. Period verification remains 100% at every
-SNR. The high-SNR decline therefore does not indicate loss of periodic
-classification. It shows that a small residual makes minor deterministic
-leakage proportionally more visible. This is a reconstruction-resolution warning
-for high-SNR data, not evidence that the identified process vanished.
-
-## 3. Short terminal seasonal regime
-
-### Generating process
-
-The nonlinear trend exists throughout the series. A period-four cycle begins
-only at 65% of the sample:
-
-\[
-S_t =
-\begin{cases}
-0, & t < 0.65N,\\
-3\sin(2\pi t/4), & t \ge 0.65N.
-\end{cases}
-\]
-
-This simulates a current operational regime whose behavior differs from older
-history.
-
-### Desired diagnosis
-
-`tseda` should recognize that the full history is not one stable periodic
-process, identify or isolate the terminal regime, and verify the local
-period-four cycle without forcing it onto earlier observations.
-
-A full-series rejection can be cautious and appropriate only if the workflow
-continues by directing analysis toward a recent regime. A rejection without
-regime-local follow-through is an incomplete exploratory result.
-
-### Observed behavior
-
-| N | Suitable for full series | Group labeled Trend | Group labeled Seasonality | Any verified period | DW convergence |
-|---:|---:|---:|---:|---:|---:|
-| 60 | 20.7% | 20.7% | 2.3% | 20.2% | 84.1%–100.0% |
-| 150 | 13.3% | 13.3% | 11.5% | 12.3% | 88.9%–95.5% |
-| 400 | 0.3% | 0.3% | 0.0% | 0.3% | 100.0% in the sole SNR cell with an accepted fit |
-
-Across all cells:
-
-- only 11.4% passed full-series suitability;
-- 4.6% received a seasonal reconstruction group;
-- 10.9% verified any period;
-- mean seasonal RMSE was 0.799.
-
-### Classifier blind spot
-
-This scenario exposes a real limitation. `tseda` is conservative enough to
-avoid forcing the terminal cycle onto the entire history, but its full-series
-analysis rarely reaches the useful local conclusion. The terminal segment has
-more absolute observations at larger \(N\), but it remains only 35% of a much
-larger full-series history. The global diagnostics aggregate over increasingly
-more pre-regime observations while the evidence remains local, and the
-classifier usually stops.
-
-The result should be reported as an open gap:
-
-> Current full-series suitability and periodicity checks do not reliably
-> identify a short terminal cycle.
-
-The conditional DW rates are based on very few accepted fits in this scenario
-and are not representative of the full DGP. They cannot repair the 11.4%
-full-series suitability result or demonstrate that the local cycle was found.
-
-### Analyst response
-
-For suspected recent regime changes:
-
-- segment the series or select a terminal window;
-- rerun suitability and periodicity within that regime;
-- report periodicity as local, not global;
-- compare regime-level residual variance and reconstruction quality.
-
-Until automatic terminal-regime follow-through is improved, this is a mandatory
-secondary-analysis case rather than evidence that no cycle exists.
-
-## 4. Within-regime residual-variance shift
-
-### Generating process
-
-The deterministic trend and seven-point seasonality remain stable throughout
-the series. At the midpoint, residual-noise scale doubles, making residual
-variance approximately four times larger in the second half.
-
-The DGP contains:
-
-- stable deterministic trend;
-- stable periodicity;
-- one midpoint residual-variance shift;
-- no change in the deterministic components themselves.
-
-### Desired diagnosis
-
-`tseda` should:
-
-- continue to classify the series as suitable and periodic;
-- preserve the trend/seasonal interpretation across the change;
-- detect a variance change near the midpoint;
-- avoid describing every residual fluctuation as an additional structural
-  regime.
-
-### Observed behavior
-
-| N | Suitable | Group labeled Trend | Group labeled Seasonality | Verified period | DW convergence | CP hit | Mean CP error | Mean points reported |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 60 | 99.8% | 28.0% | 95.5% | 99.8% | 80.2% | 94.2% | 1.99 | 1.77 |
-| 150 | 100.0% | 15.7% | 91.2% | 100.0% | 86.3% | 99.7% | 1.68 | 2.70 |
-| 400 | 100.0% | 13.8% | 88.2% | 100.0% | 91.2% | 100.0% | 1.32 | 3.67 |
-
-A change-point hit means at least one detected point lies within 10% of sample
-length of the true midpoint. Across the complete design:
-
-- period verification: 99.9%;
-- suitability: 99.9%;
-- change-point hit: 97.9%;
-- mean location error among hits: 1.66 samples;
-- mean reported change points: 2.71;
-- mean seasonal RMSE: 0.288;
-- mean trend RMSE: 0.291.
-
-### Classifier strength
-
-The variance-shift result is strong: `tseda` recognizes the stable periodic
-process and locates the actual variance transition accurately. It preserves a
-supported periodic interpretation rather than treating the change in residual
-dispersion as a deterministic seasonal or trend change.
-
-### Classifier blind spot
-
-The detector over-reports. For a DGP with one true variance change, the
-procedure reports 2.71 points on average, and the count rises with sample
-length. The primary marker is accurate, but the complete marker set needs
-specificity calibration.
-
-The table separates the main outcomes:
-
-- **Strong periodic classification:** the period is verified in 99.9% of
-  replications and seasonal grouping remains at 91.6%.
-- **Strong variance-change localization:** the midpoint is detected in 97.9%
-  of replications, with a mean location error of 1.66 samples.
-- **Weak trend labeling:** only 19.2% of reconstructions contain a separate
-  group labeled `Trend`, despite the DGP's deterministic trend.
-- **Weak specificity for additional variance markers:** the detector reports
-  2.71 change points on average for a DGP with one true variance transition, so
-  markers beyond the accurately localized midpoint require analyst review.
-
-Thus the blind spots are not in period recognition or midpoint localization;
-they are semantic trend separation and excess change-point reporting.
-
-## Summary of strengths and blind spots
-
-| DGP | Strength | Blind spot / required secondary validation |
+Thus, larger SNR values represent cleaner data.
+
+### Noise profile
+
+The study uses two distinct noise settings. The AR(1) null is composed
+entirely of low-frequency, serially correlated noise, whereas the three
+signal-bearing DGPs use white Gaussian noise added to deterministic trend and
+seasonal structure. The variance-shift case preserves white-noise generation
+but changes its scale at the midpoint.
+
+This distinction is important. White noise is relatively easy to separate
+from a smooth trend or a recurring cycle. Persistent low-frequency noise has a
+shape and spectrum more similar to those of a deterministic trend, and it can
+also produce isolated low-frequency spectral maxima. It is therefore expected
+to challenge both semantic trend assignment and false-period rejection.
+Observations about trend or seasonality should be interpreted in light of this
+noise profile rather than as failures that are independent of the data's
+spectral structure.
+
+The following DGPs are included.
+
+| Ground truth | Construction | Intended distinction |
 |---|---|---|
-| AR(1) persistence | Often converges to a usable residual and limits seasonal false positives more than trend false positives. | Low-frequency persistence is frequently labeled deterministic `Trend`; inspect stationarity/persistence evidence. |
-| Stable trend + seasonality | Suitability 100%; period verification 100%; seasonal grouping 99.9%. | Trend grouping appears in only 20.8%; DW is not universally within target. |
-| Short terminal regime | Conservatively avoids forcing a recent cycle onto the full history. | Full-series workflow usually stops instead of identifying the local period; segment and re-run. |
-| Residual-variance shift | Period remains verified in 99.9%; midpoint detected in 97.9%, mean location error 1.66 samples. | Change-point detector over-reports; trend grouping remains weak. |
+| Stationary AR(1) | \(x_t=0.8x_{t-1}+\epsilon_t\) | Stochastic persistence must not be interpreted as deterministic trend or seasonality. |
+| Trend plus stable seasonality | Logistic trend plus a period-7 sine wave | Stable global periodicity and a separate deterministic trend should both be retained. |
+| Short terminal regime | Logistic trend throughout, with a period-4 cycle only in the final 35% of observations | Recent local structure should not be forced onto the full history. |
+| Residual-variance shift | Stable logistic trend and period-7 seasonality, with the residual-noise scale doubling at the midpoint | A variance change should be localized without treating it as a change in trend or seasonality. |
 
-## What the study supports
+The AR(1) process contributes 600 cells. Each of the three signal-bearing DGPs
+contributes 1,800 cells.
 
-The study supports these claims:
+### Recorded outcomes
 
-1. `tseda` is strong at blind periodic-process verification for stable cycles.
-2. Suitability and periodicity results should remain distinct from component
-   labels.
-3. `tseda` is conservative about fitting a short cycle globally when only the
-   terminal regime contains it.
-4. Variance-change localization is accurate, but specificity needs improvement.
+For each series, the experiment records:
 
-The study does not support a claim that:
+- whether the series passes the suitability check;
+- whether a periodic component is verified;
+- whether grouping assigns a `Trend` or `Seasonality` component;
+- component recovery error, expressed as standardized RMSE;
+- the Durbin-Watson (DW) statistic of the accepted residual;
+- whether DW is in the reference interval \([1.5,2.5]\);
+- for the variance-shift DGP, whether a change point is found within 10% of the
+  series length from the true midpoint, its localization error, and the number
+  of reported markers.
 
-1. a `Trend` reconstruction group proves deterministic trend;
-2. every rejected full-series signal lacks local structure;
-3. a verified period guarantees residual independence;
-4. every reported variance marker is a distinct real-world transition.
+Process classification and component grouping are reported separately. A
+`Trend` label is a semantic claim about the reconstruction and is not, by
+itself, proof that the input contains a deterministic trend. Similarly, a
+suitable reconstruction is not necessarily a correct process diagnosis.
 
-## Practical interpretation
+### Interpretation of the residual diagnostic
 
-The tool's value is not that it always succeeds at labeling every process. Its
-value is that it exposes structure, uncertainty, and diagnostic limits before
-an analyst commits to a model.
+DW is a conditional diagnostic. It is calculated only after `tseda` accepts a
+series and produces a residual. It cannot validate a process label on its own.
+A reconstruction can leave nearly white residuals while assigning an
+incorrect semantic label to stochastic persistence. Conversely, at high SNR,
+small residuals can make modest leakage of a deterministic component visible
+and move DW outside the reference interval.
 
-If the exploratory diagnosis falls near one of the identified blind spots
-—stationary persistence, a weak/missing trend label, a short recent regime, or
-multiple variance markers—secondary validation should be part of the workflow.
-That is not a post-hoc caveat. It is the intended use of an exploratory
-classifier: reveal where confidence is warranted and where the next question
-must be asked.
+DW should therefore be read as a check for unresolved serial dependence after
+a process claim, not as the primary measure of classification accuracy.
 
-## Reproducibility
+**Boundary cases.** This study includes two deliberately difficult boundary
+cases. The stationary AR(1) is difficult because \(\phi=0.8\) is close enough
+to the unit-root value of 1 that, with noise, a finite sample can resemble a
+unit-root process. The short terminal regime is difficult because the periodic
+behavior begins late: the full series contains too few stable,
+regime-consistent repetitions, and the final cycle may be incomplete.
+Low detection in these cases is therefore informative about the limits of
+the workflow, not evidence that the two generating processes are equivalent.
 
-The executable harness is
-[`experiments/run_simulation_study.py`](../experiments/run_simulation_study.py).
-The raw checkpoint contains 6,000 `tseda` result rows, one for each DGP cell.
-Cross-method reconstruction results are documented separately in
-[`comparison_validation_similar_methods.md`](comparison_validation_similar_methods.md).
+More generally, low-frequency components are difficult to interpret because
+they can arise from smooth noise, stochastic persistence, or a genuine slow
+deterministic trend. Distinguishing among these explanations is a fundamental
+challenge and a known blind spot of purely spectral or visual SSA inspection.
 
-Generated artifacts:
+## Experimental run
 
-- `data/simulation_studies/simulation_study_raw.csv`
-- `data/simulation_studies/simulation_study_summary.csv`
-- `data/simulation_studies/simulation_study_summary.md`
-- `data/simulation_studies/simulation_study_summary.tex`
+### Test the runner
 
-The completed checkpoint is resumable and validated for complete design
-coverage, one `tseda` result per cell, and no duplicate rows. Runs default to
-one worker and at most 100 new cells to bound memory:
+Install the locked environment and run the focused test before starting a
+large study:
 
 ```bash
-PYTHONPATH=src python experiments/run_simulation_study.py \
+uv sync --frozen
+PYTHONPATH=src uv run --frozen pytest -q tests/test_simulation_study.py
+```
+
+A small smoke run can also be used to verify output writing:
+
+```bash
+PYTHONPATH=src uv run --frozen python \
+  experiments/run_simulation_study.py \
+  --replications 1 \
+  --sample-lengths 60 \
+  --snr-levels 5 \
+  --workers 1 \
+  --max-cells 4 \
+  --output-dir data/simulation_studies/smoke
+```
+
+### Bounded-memory execution
+
+The full study must be run in batches. Each simulation performs SSA
+decomposition and process diagnostics, which can retain large temporary arrays
+and allocator state. A single long-lived Python process is therefore not a
+reliable execution strategy for all 6,000 cells on a typical workstation.
+An earlier full run was terminated after 4,611 cells when this constraint was
+not enforced.
+
+Use one worker and at most 50 cells per Python process:
+
+```bash
+PYTHONPATH=src uv run --frozen python \
+  experiments/run_simulation_study.py \
   --replications 200 \
+  --sample-lengths 60 150 400 \
+  --snr-levels 2 5 10 \
   --workers 1 \
   --max-cells 50 \
   --output-dir data/simulation_studies
 ```
 
+Rerun the same command until it reports `6000/6000`. The default study settings
+make the sample-length and SNR arguments optional, but stating them explicitly
+documents the experimental design.
+
+The same bounded procedure can be automated by starting a fresh interpreter for
+each batch:
+
 ```bash
-PYTHONPATH=src pytest -q tests/test_simulation_study.py
+for batch in $(seq 1 120); do
+  PYTHONPATH=src uv run --frozen python \
+    experiments/run_simulation_study.py \
+    --replications 200 \
+    --sample-lengths 60 150 400 \
+    --snr-levels 2 5 10 \
+    --workers 1 \
+    --max-cells 50 \
+    --output-dir data/simulation_studies || exit 1
+done
 ```
+
+Important operating details are:
+
+1. Every batch writes completed rows to
+   `simulation_study_raw.csv` before processing ends.
+2. A subsequent process reloads that checkpoint and skips completed cases.
+3. Do **not** pass `--restart` on continuation batches; it deletes the existing
+   checkpoint.
+4. Use `--restart` only for the first batch of an intentionally clean rerun.
+5. Process caches are cleared after each single-worker case, and the process
+   itself is replaced at every batch boundary.
+6. Multiple workers are supported, but one worker gives the most predictable
+   memory use and is the recommended study configuration.
+
+Summary files are written only after all requested cases are present and the
+checkpoint passes validation. If a run stops, rerun the same command without
+`--restart`. Duplicate rows and an incomplete experimental design are rejected
+before summary generation.
+
+## Results
+
+The tables below summarize the checked-in 6,000-cell baseline. Rates are
+weighted by replication count. RMSE is reported on the standardized component
+scale. DW and location-error results are conditional on the analyses for which
+those statistics are available.
+
+### Stationary AR(1) persistence
+
+The AR(1) process has no deterministic trend or recurring cycle. Its
+\(\phi=0.8\) coefficient creates persistent, low-frequency stochastic structure
+that is easier to distinguish as the series becomes longer.
+
+| N | Suitable | `Trend` group | `Seasonality` group | Verified period |
+|---:|---:|---:|---:|---:|
+| 60 | 55.0% | 50.0% | 14.5% | 14.5% |
+| 150 | 96.0% | 93.5% | 24.0% | 24.0% |
+| 400 | 99.0% | 99.0% | 28.5% | 29.5% |
+
+Across the 600 AR(1) replications, 83.3% passed suitability, 80.8% received a
+`Trend` group, and 22.7% received a verified period.
+
+**Baseline interpretation.** The trend-like low-frequency structure was
+identified more reliably as series length increased: `Trend` assignment rose
+from 50.0% at \(N=60\) to 93.5% at \(N=150\) and 99.0% at \(N=400\). However,
+this structure is stochastic rather than a deterministic trend. The baseline
+accepted most of these series for decomposition and therefore mislabeled the
+persistence as `Trend`.
+
+The false seasonal results also increased with sample length. Low-frequency
+noise produced smooth spectral peaks, and some of those peaks were interpreted
+as periodic components. The resulting false seasonality was 14.5%, 24.0%, and
+28.5% at \(N=60,150,400\).
+
+**Corrected behavior.** The current persistence check flags this low-frequency
+AR structure and stops deterministic SSA decomposition. This is a later change
+and is not represented by the baseline rates above.
+
+
+
+### Logistic trend plus stable period-7 seasonality
+
+| N | Suitable | `Trend` group | `Seasonality` group | Verified period |
+|---:|---:|---:|---:|---:|
+| 60 | 100.0% | 29.5% | 99.8% | 100.0% |
+| 150 | 100.0% | 18.8% | 100.0% | 100.0% |
+| 400 | 100.0% | 14.0% | 100.0% | 100.0% |
+
+Across all 1,800 replications:
+
+- suitability was 100.0%;
+- period verification was 100.0%;
+- seasonal grouping was 99.9%;
+- trend grouping was 20.8%;
+- mean standardized seasonal RMSE was 0.195;
+- mean standardized trend RMSE was 0.239.
+
+**What works.** Stable global periodicity is the strongest result in the study.
+`tseda` verified the period-7 structure in every replication without receiving
+the period as an input.
+
+**Corner case.** The trend and seasonal components are not always separated
+semantically. A dominant seasonal pair can absorb or obscure the low-frequency
+singleton that represents the logistic trend. Numerical trend recovery can
+therefore be better than the frequency of an explicit `Trend` group suggests.
+
+**Effect of SNR.** Period verification remained at 100% at SNR 2, 5, and 10.
+DW convergence was approximately 96.0%, 71.3%, and 21.7%, respectively. The
+high-SNR decline does not indicate loss of periodic evidence. It indicates that
+small amounts of deterministic leakage dominate a very small residual.
+
+### Short terminal period-4 regime
+
+In this design, the final 35% of the series contains a period-4 cycle; the
+earlier 65% does not. This is an intentional challenge case for the full-series
+workflow. It represents an operational series that has changed recently and
+whose collection boundary does not necessarily coincide with the end of a
+periodic cycle. The available record may end shortly after the cycle boundary,
+with a partial or weakly represented terminal repetition. The analyst therefore
+faces two simultaneous questions: whether the process changed and which recent
+observations belong to the new regime.
+
+Periodicity verification also requires a minimum amount of recurrence. The
+default is five complete cycles, controlled by
+`process_periodicity.min_complete_cycles` in
+`src/tseda/config/tseda_config.yaml`. For a period-4 candidate, this means that
+at least 20 observations in the analyzed segment are required at the default
+setting. The value is configurable.
+
+The terminal segments in this design contain approximately 21, 53, and 140
+observations for \(N=60,150,400\), respectively. Thus, this study does not
+primarily fail because the terminal segment has fewer than five nominal
+period-4 cycles. Instead, the full-series analysis mixes that evidence with
+earlier non-periodic data, and the collection endpoint can leave the final
+repetition incomplete. The cycle requirement remains relevant when an analyst
+trims a shorter terminal window: if the retained segment falls below the
+configured minimum, the tool cannot support a periodic claim.
+
+| N | Suitable | `Trend` group | `Seasonality` group | Verified period |
+|---:|---:|---:|---:|---:|
+| 60 | 20.7% | 20.7% | 2.3% | 20.2% |
+| 150 | 13.3% | 13.3% | 11.5% | 12.3% |
+| 400 | 0.3% | 0.3% | 0.0% | 0.3% |
+
+Only 11.4% of the 1,800 replications passed full-series suitability, 10.9%
+verified any period, and 4.6% received a seasonal group.
+
+**What works.** The tool usually avoids treating the short terminal cycle as a
+global pattern. Rejecting the full series is often preferable to applying the
+recent cycle to older observations.
+
+**Corner case.** Rejection alone does not identify the local regime. The tool
+cannot reliably tell whether the recent data contain a new periodic process or
+only irregular behavior. Too few complete cycles, especially with a partial
+final cycle, prevent a confident conclusion.
+
+**Effect of sample length.** Absolute evidence in the terminal regime grows with
+\(N\), but it remains only 35% of the full series. The increasing amount of
+pre-regime history dilutes the local signal in global diagnostics. Detection
+therefore fell as total length increased.
+
+**Effect of noise.** SNR had little ability to overcome the structural
+identifiability problem. Across SNR 2, 5, and 10, period verification remained
+near 10–12%. This indicates that segmentation, rather than signal amplitude
+alone, is the principal limiting factor.
+
+**Likely cause.** The evaluated evidence is global, whereas the periodic
+behavior is local and the observation endpoint is not aligned with the cycle.
+Full-series spectral and SSA tests therefore mix pre-regime observations with a
+truncated terminal regime.
+
+**Role of analyst judgment.** A skilled analyst can often resolve this case by
+using domain evidence to identify the approximate regime boundary, trimming
+the older non-periodic history, and rerunning the analysis on the recent
+segment. Trimming should be motivated by a process change, sampling policy, or
+operational break—not by repeatedly removing observations until a desired
+period appears. The study includes this difficult case to expose the tool's
+boundary and to show when analyst-guided segmentation is necessary; it does not
+assume that automatic full-series decomposition should infer the regime
+boundary without additional evidence.
+
+### Stable signal with a residual-variance shift
+
+The DGP retains the same trend and period-7 seasonality throughout. At the
+midpoint, only the scale of the residual changes.
+
+| N | Period verified | `Trend` group | `Seasonality` group | CP hit | Mean CP error | Mean markers reported |
+|---:|---:|---:|---:|---:|---:|---:|
+| 60 | 99.8% | 28.0% | 95.5% | 94.2% | 1.99 | 1.77 |
+| 150 | 100.0% | 15.7% | 91.2% | 99.7% | 1.68 | 2.70 |
+| 400 | 100.0% | 13.8% | 88.2% | 100.0% | 1.32 | 3.67 |
+
+Across the complete 1,800-cell design, period verification was 99.9%,
+change-point hit rate was 97.9%, and mean location error among detected
+midpoints was 1.66 observations.
+
+**What works.** Periodic structure remains identifiable when the residual
+variance changes. The primary change point is localized with high accuracy.
+
+**Corner case.** Specificity is lower than sensitivity. The detector reported
+2.71 markers on average for a DGP with one true variance shift. The number of
+extra markers increased with sample length and SNR.
+
+**Likely cause.** PELT is sensitive to local residual dispersion and to the
+remaining deterministic leakage. Longer records provide more opportunities
+for a statistically meaningful residual fluctuation to be segmented. The
+principal marker should therefore be distinguished from the full marker set.
+
+## Consolidated findings
+
+| Ground truth | Suitability | Period verified | `Trend` group | `Seasonality` group | Main interpretation |
+|---|---:|---:|---:|---:|---|
+| Stationary AR(1) | 83.3% | 22.7% | 80.8% | 22.3% | Trend-like structure was detected in 80.8% of cases. Persistence and low-frequency noise can also create false periodic peaks, producing a false `Seasonality` result in 22.3% of cases. |
+| Stable trend + period 7 | 100.0% | 100.0% | 20.8% | 99.9% | Periodicity is clear. Separating the trend from the seasonal pair is less reliable. |
+| Terminal period 4 | 11.4% | 10.9% | 11.4% | 4.6% | This is an expected corner case: the full series lacks enough consistent evidence for a global seasonal claim. |
+| Trend + seasonality with variance shift | 99.9% | 99.9% | 19.2% | 91.6% | Periodicity and the main change point are detected well. Extra change points are common. |
+
+Across the study:
+
+1. **Stable periodicity is detected reliably.**
+2. **Low-frequency structure is difficult to interpret.** It may be trend,
+   persistence, or smooth noise.
+3. **Local regimes are difficult to detect from the full series.** They require
+   enough consistent cycles or an analyst-defined segment.
+4. **Persistence, when present, requires dedicated analysis.** It should not
+   be interpreted as deterministic trend from SSA alone.
+5. **High-SNR residuals need careful interpretation.** Smaller residual noise
+   makes minor reconstruction leakage easier to detect with DW.
+
+## Status of the baseline and subsequent changes
+
+The 6,000-cell percentages above are the checked-in full-study baseline. They
+were used to identify failures and motivate stronger stochastic-persistence
+classification, AR(1)-null periodicity checks, final-window pair remapping, and
+trend/seasonality separation.
+
+These implementation changes require a new immutable 6,000-cell batched rerun
+before the corrected rates can be reported as the final performance of the
+current release. Focused regressions verify the corrected control cases, but
+they do not replace the full study. For publication, the baseline and the
+post-change rerun should be retained as separate artifacts with source,
+configuration, package-lock, and environment information.

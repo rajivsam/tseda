@@ -1278,16 +1278,26 @@ class NotebookThreeStepAPI:
             {
                 int(component.window)
                 for component in process_analysis.periodic_components
-                if current_window < int(component.window) <= upper_bound
+                if 2 <= int(component.window) <= upper_bound
             }
         )
-        if preferred_windows:
-            current_window = self.set_window(
-                preferred_windows[0],
-                apply_window_refinement=False,
-            )
-            ssa = self._ensure_ssa()
-            windows_tried.append(current_window)
+        if preferred_windows and current_window not in preferred_windows:
+            compatible_windows = [
+                candidate
+                for candidate in preferred_windows
+                if current_window >= candidate and current_window % candidate == 0
+            ]
+            if not compatible_windows:
+                preferred_window = min(
+                    preferred_windows,
+                    key=lambda candidate: abs(candidate - current_window),
+                )
+                current_window = self.set_window(
+                    preferred_window,
+                    apply_window_refinement=False,
+                )
+                ssa = self._ensure_ssa()
+                windows_tried.append(current_window)
         grouping_payload = dict(grouping_config) if grouping_config is not None else None
 
         suitability = self.get_suitability_result()

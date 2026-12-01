@@ -114,6 +114,17 @@ grouping_heuristic:
   # Default: 2
   min_noise_components: 2
 
+  # Minimum lag-one autocorrelation for an SSA singleton to qualify as trend.
+  # This prevents DW expansion and rejected seasonal candidates from becoming
+  # spurious trend labels.
+  # Default: 0.97
+  min_trend_component_lag_one: 0.97
+  # A smooth singleton must also explain a substantial share of its own
+  # variation with a low-order trend before receiving a Trend label.
+  min_trend_component_r_squared: 0.70
+  min_series_trend_r_squared: 0.03
+  min_trend_component_r_squared_with_series_trend: 0.35
+
 # ============================================================================
 # Section 4: Durbin-Watson Noise Quality Check
 # ============================================================================
@@ -305,6 +316,9 @@ process_classification:
   monte_carlo_replicates: 199
   fast_monte_carlo_replicates: 49
   adf_alpha: 0.05
+  high_persistence_lag_one: 0.55
+  min_deterministic_trend_r_squared: 0.30
+  min_mixed_trend_r_squared: 0.50
   kpss_alpha: 0.05
 
 process_periodicity:
@@ -322,6 +336,11 @@ process_periodicity:
   phase_quadrature_tolerance: 0.20
   min_period_strength: 0.40
   min_candidate_spectral_strength: 0.025
+  # Candidate spectral peaks must be unusual relative to an AR(1) null fitted
+  # to the observed persistence. Configured calendar candidates do not bypass
+  # this test.
+  red_noise_null_alpha: 0.05
+  red_noise_null_replicates: 99
 
 process_compute:
   max_candidate_periods: 8

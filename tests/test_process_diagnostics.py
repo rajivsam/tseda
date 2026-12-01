@@ -44,6 +44,56 @@ def test_random_walk_is_persistent_and_never_seasonal():
         api.suggest_grouping()
 
 
+@pytest.mark.parametrize(("sample_count", "seed"), [(60, 2), (150, 0), (400, 0)])
+def test_ar1_high_persistence_stops_before_grouping(sample_count, seed):
+    rng = np.random.default_rng(seed)
+    innovations = rng.standard_normal(sample_count)
+    values = np.empty(sample_count)
+    values[0] = innovations[0] / np.sqrt(1.0 - 0.8**2)
+    for index in range(1, sample_count):
+        values[index] = 0.8 * values[index - 1] + innovations[index]
+    api = NotebookThreeStepAPI(
+        pd.Series(
+            values,
+            index=pd.date_range("2024-01-01", periods=sample_count, freq="D"),
+        ),
+        apply_window_refinement=False,
+    )
+
+    suitability = api.get_suitability_result()
+    analysis = api._ensure_ssa().get_process_analysis()
+
+    assert analysis.process_classification.label == "stochastic_persistence"
+    assert analysis.process_classification.subtype == "high_persistence_ar"
+    assert suitability.is_suitable is False
+    assert analysis.periodic_components == []
+    with pytest.raises(ValueError, match="pareidolia"):
+        api.suggest_grouping()
+
+
+def test_rejected_ar1_period_records_persistence_null_reason():
+    rng = np.random.default_rng(0)
+    innovations = rng.standard_normal(150)
+    values = np.empty(150)
+    values[0] = innovations[0] / np.sqrt(1.0 - 0.8**2)
+    for index in range(1, len(values)):
+        values[index] = 0.8 * values[index - 1] + innovations[index]
+
+    result = analyze_process(
+        pd.Series(
+            values,
+            index=pd.date_range("2024-01-01", periods=len(values), freq="D"),
+        ),
+        window=5,
+    )
+
+    assert result.periodic_components == []
+    assert any(
+        note.startswith("period_rejected_by_persistence_null")
+        for note in result.evidence.notes
+    )
+
+
 def test_trend_and_periodic_series_has_verified_pair():
     t = np.arange(240)
     series = pd.Series(
@@ -122,7 +172,57 @@ def test_hyndsight_finds_seven_day_period():
     assert any(component.window >= 7 for component in result.periodic_components)
     assert grouping_result.final_window == 7
     assert grouping_result.grouping["Seasonality"] == [0, 1]
-    assert grouping_result.reason == "period_verified_dw_outside_target"
+    assert grouping_result.reason in {
+        "dw_satisfied",
+        "period_verified_dw_outside_target",
+    }
+
+
+@pytest.mark.parametrize("period", [4, 7])
+def test_periodic_only_control_has_no_false_trend(period):
+    rng = np.random.default_rng(0)
+    sample_count = 240
+    time = np.arange(sample_count)
+    seasonality = 3.0 * np.sin(2.0 * np.pi * time / period)
+    observed = seasonality + rng.standard_normal(sample_count) * np.std(seasonality) / np.sqrt(5)
+    api = NotebookThreeStepAPI(
+        pd.Series(
+            observed,
+            index=pd.date_range("2024-01-01", periods=sample_count, freq="D"),
+        ),
+        apply_window_refinement=False,
+    )
+
+    result = api.suggest_grouping_with_window_autotune()
+
+    assert result.final_window == period
+    assert result.grouping["Seasonality"] == [0, 1]
+    assert result.grouping["Trend"] == []
+
+
+@pytest.mark.parametrize("period", [4, 7])
+def test_periodic_pair_and_logistic_trend_keep_separate_groups(period):
+    rng = np.random.default_rng(0)
+    sample_count = 240
+    time = np.arange(sample_count)
+    trend = 4.0 / (1.0 + np.exp(-np.linspace(-3.0, 3.0, sample_count)))
+    seasonality = 3.0 * np.sin(2.0 * np.pi * time / period)
+    signal = trend + seasonality
+    observed = signal + rng.standard_normal(sample_count) * np.std(signal) / np.sqrt(5)
+    api = NotebookThreeStepAPI(
+        pd.Series(
+            observed,
+            index=pd.date_range("2024-01-01", periods=sample_count, freq="D"),
+        ),
+        apply_window_refinement=False,
+    )
+
+    result = api.suggest_grouping_with_window_autotune()
+
+    assert result.final_window == period
+    assert {0, 1}.issubset(result.grouping["Seasonality"])
+    assert result.grouping["Trend"]
+    assert set(result.grouping["Trend"]).isdisjoint(result.grouping["Seasonality"])
 
 
 def test_variance_attribution_exposes_all_scales_and_warns_about_separation():

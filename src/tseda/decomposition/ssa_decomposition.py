@@ -15,7 +15,11 @@ import plotly.graph_objects as go
 from tseda.decomposition.automatic_grouping_heuristic import AutomaticGroupingHeuristic
 from tseda.change_point.change_point_estimator import detect_variance_change_points
 from tseda.config.config_loader import ConfigurationManager
-from tseda.decomposition.process_diagnostics import ProcessAnalysisResult, analyze_process
+from tseda.decomposition.process_diagnostics import (
+    ProcessAnalysisResult,
+    _periodic_pair_evidence,
+    analyze_process,
+)
 
 
 class SSADecomposition:
@@ -141,11 +145,19 @@ class SSADecomposition:
         """Remove singleton or stochastic-evidence 'seasonality' assignments."""
         filtered = {name: list(indices) for name, indices in assignment.items()}
         analysis = self.get_process_analysis()
-        verified_pairs = {
-            component.eigenvalue_pair
-            for component in analysis.periodic_components
-            if component.window == self._window
-        }
+        verified_pairs: set[tuple[int, int]] = set()
+        for component in analysis.periodic_components:
+            if component.window == self._window:
+                verified_pairs.add(component.eigenvalue_pair)
+                continue
+            remapped = _periodic_pair_evidence(
+                self._series,
+                component.period,
+                self._window,
+                analysis.scope,
+            )
+            if remapped is not None:
+                verified_pairs.add(remapped.eigenvalue_pair)
         verified_seasonal = sorted(
             {
                 index
@@ -153,12 +165,117 @@ class SSADecomposition:
                 for index in pair
             }
         )
-        current_seasonal = list(filtered.get("Seasonality", []))
-        rejected = [index for index in current_seasonal if index not in verified_seasonal]
-        filtered["Seasonality"] = verified_seasonal
+        initial_seasonal = set(filtered.get("Seasonality", []))
         filtered["Trend"] = sorted(
-            (set(filtered.get("Trend", [])) | set(rejected)) - set(verified_seasonal)
+            set(filtered.get("Trend", [])) - set(verified_seasonal)
         )
+        trend_threshold = float(
+            ConfigurationManager.get(
+                "grouping_heuristic.min_trend_component_lag_one",
+                0.97,
+            )
+        )
+        trend_r_squared_threshold = float(
+            ConfigurationManager.get(
+                "grouping_heuristic.min_trend_component_r_squared",
+                0.70,
+            )
+        )
+        process_trend_r_squared = analysis.evidence.level_trend_r_squared
+        process_trend_threshold = float(
+            ConfigurationManager.get(
+                "grouping_heuristic.min_series_trend_r_squared",
+                0.03,
+            )
+        )
+        structural_trend_supported = (
+            process_trend_r_squared is not None
+            and process_trend_r_squared
+            >= float(
+                ConfigurationManager.get(
+                    "process_classification.min_deterministic_trend_r_squared",
+                    0.30,
+                )
+            )
+        )
+        if (
+            (
+                analysis.process_classification.label == "mixed"
+                or structural_trend_supported
+            )
+            and process_trend_r_squared is not None
+            and process_trend_r_squared >= process_trend_threshold
+        ):
+            trend_r_squared_threshold = float(
+                ConfigurationManager.get(
+                    "grouping_heuristic.min_trend_component_r_squared_with_series_trend",
+                    0.35,
+                )
+            )
+        trend_candidates = list(range(self._window))
+        trend_indices = [
+            index
+            for index in trend_candidates
+            if self._is_low_frequency_trend_component(
+                index,
+                trend_threshold,
+                trend_r_squared_threshold,
+            )
+        ]
+        verified_seasonal = [
+            index for index in verified_seasonal if index not in trend_indices
+        ]
+        if len(verified_seasonal) == 1:
+            anchor = verified_seasonal[0]
+            eigenvalues = np.asarray(self._eigenvalues, dtype=float)
+            pair_tolerance = float(
+                ConfigurationManager.get(
+                    "grouping_heuristic.pair_similarity_tolerance",
+                    0.20,
+                )
+            )
+            adjacent_candidates = [
+                index
+                for index in (anchor - 1, anchor + 1)
+                if 0 <= index < self._window and index not in trend_indices
+            ]
+            for candidate in adjacent_candidates:
+                larger = max(eigenvalues[anchor], eigenvalues[candidate])
+                if larger > 0.0 and (
+                    abs(eigenvalues[anchor] - eigenvalues[candidate]) / larger
+                    <= pair_tolerance
+                ):
+                    verified_seasonal.append(candidate)
+                    break
+        eigenvalues = np.asarray(self._eigenvalues, dtype=float)
+        pair_tolerance = float(
+            ConfigurationManager.get(
+                "grouping_heuristic.pair_similarity_tolerance",
+                0.20,
+            )
+        )
+        if (
+            analysis.process_classification.label == "mixed"
+            or structural_trend_supported
+        ):
+            verified_seasonal.extend(
+                index
+                for index in initial_seasonal
+                if index not in trend_indices
+            )
+        elif analysis.periodic_components:
+            additional = sorted(initial_seasonal - set(verified_seasonal))
+            verified_seasonal.extend(
+                index
+                for index in additional
+                if index not in trend_indices
+                and (
+                    index + 1 in additional
+                    or index - 1 in additional
+                )
+            )
+        filtered["Seasonality"] = sorted(set(verified_seasonal))
+        filtered["Trend"] = trend_indices
         persistent_indices = sorted(
             {
                 index
@@ -166,6 +283,8 @@ class SSADecomposition:
                 for index in component.component_indices
                 if index < self._window
             }
+            - set(verified_seasonal)
+            - set(trend_indices)
         )
         if persistent_indices:
             filtered["Persistence"] = persistent_indices
@@ -184,10 +303,39 @@ class SSADecomposition:
         )
         filtered["Noise"] = [
             index
-            for index in filtered.get("Noise", [])
+            for index in range(self._window)
             if index not in assigned
         ]
         return filtered
+
+    def _is_low_frequency_trend_component(
+        self,
+        component_index: int,
+        min_lag_one: float,
+        min_trend_r_squared: float,
+    ) -> bool:
+        """Return whether a singleton reconstruction behaves like a trend."""
+        self._ssa.reconstruct({"Candidate": [component_index]})
+        component = pd.to_numeric(
+            self._ssa.to_frame()["Candidate"],
+            errors="coerce",
+        ).dropna().to_numpy(dtype=float)
+        if component.size < 3 or np.std(component) <= np.finfo(float).eps:
+            return False
+        lag_one = float(np.corrcoef(component[:-1], component[1:])[0, 1])
+        time = np.arange(component.size, dtype=float)
+        fitted = np.polyval(np.polyfit(time, component, 1), time)
+        total = float(np.sum((component - np.mean(component)) ** 2))
+        trend_r_squared = (
+            max(0.0, 1.0 - float(np.sum((component - fitted) ** 2)) / total)
+            if total > np.finfo(float).eps
+            else 0.0
+        )
+        return (
+            np.isfinite(lag_one)
+            and lag_one >= min_lag_one
+            and trend_r_squared >= min_trend_r_squared
+        )
 
     def get_automatic_grouping_heuristic(
         self,
@@ -291,16 +439,18 @@ class SSADecomposition:
         best_dw_distance = abs(dw - 2.0) if dw is not None else float("inf")
 
         while True:
+            previous_assignment = assignment
             expanded, did_expand = heuristic.suggest_next_expansion(assignment)
             if not did_expand:
                 break
-            assignment = expanded
-            assignment = self._filter_assignment_by_process(assignment)
+            assignment = self._filter_assignment_by_process(expanded)
+            if assignment == previous_assignment:
+                break
             dw = self._compute_dw_for_assignment(assignment)
             if dw is not None:
                 dist = abs(dw - 2.0)
                 if dist < best_dw_distance:
-                    best_assignment = expanded
+                    best_assignment = assignment
                     best_dw_distance = dist
                 if dw_low <= dw <= dw_high:
                     best_assignment = self._filter_assignment_by_process(best_assignment)
