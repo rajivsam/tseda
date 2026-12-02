@@ -1,6 +1,8 @@
 # Test dataset report
 
-This report exercises the comprehensive dataset validation workflow implemented in `tests/test_comprehensive_dataset.py`.
+This report exercises the 10-series real-world validation workflow implemented
+in `tests/test_comprehensive_dataset.py`. The synthetic white-noise series is
+reported separately below as a single-shot negative control.
 Each built-in time series is loaded, evaluated by `NotebookThreeStepAPI`, and summarized for trend/seasonality presence, variance explained, noise variance, and Durbin-Watson behavior.
 
 ## How to run
@@ -18,7 +20,6 @@ The command generates a Markdown summary and exits without starting the Dash UI.
 | Dataset | Trend | Seasonality | Variance Explained (%) | Noise Variance (%) | Durbin-Watson |
 |---|---|---|---:|---:|---:|
 | coffee_prices | ✓ | — | 98.20 | 1.80 | 1.94 |
-| white_noise_data | rejected | rejected | 0.00 | 0.00 | n/a |
 | trimmed_biomass | ✓ | — | 91.50 | 8.50 | 1.52 |
 | monthly_car_sales | ✓ | — | 95.86 | 4.14 | 1.89 |
 | uci_air_quality_hourly_co | ✓ | ✓ | 84.85 | 15.15 | 1.67 |
@@ -28,3 +29,11 @@ The command generates a Markdown summary and exits without starting the Dash UI.
 | hyndman_hyndsight_daily_pageviews | ✓ | — | 80.99 | 19.01 | 2.20 |
 | hyndman_sunspot_monthly_area | ✓ | — | 77.87 | 22.13 | 1.73 |
 | hyndman_usconsumption_quarterly_consumption | ✓ | — | 46.63 | 53.37 | 1.84 |
+
+## White-noise negative control
+
+The checksummed 720-sample `white_noise_data` artifact is classified as
+`diffuse_noise` and fails deterministic suitability. No trend, seasonality, or
+verified period is retained. This is an expected stop, not real-world benchmark
+evidence or a member of the 6,000-cell replicated simulation baseline. The
+single example does not estimate a population-level white-noise rate.

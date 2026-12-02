@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -15,7 +17,6 @@ from tseda.segmentation.pelt_segmentation import (
 
 DATASETS = [
     ("coffee_prices", "data/coffee_prices.csv"),
-    ("white_noise_data", "data/white_noise_data.csv"),
     ("trimmed_biomass", "data/trimmed_biomass - generated_biomass_MW_series.csv"),
     ("monthly_car_sales", "data/monthly-car-sales.csv"),
     ("uci_air_quality_hourly_co", "data/uci_air_quality_hourly_co.csv"),
@@ -29,7 +30,6 @@ DATASETS = [
 
 GROUND_TRUTH = {
     "coffee_prices": {"class": "stochastic_persistence"},
-    "white_noise_data": {"class": "diffuse_noise"},
     "trimmed_biomass": {"class": "deterministic_trend"},
     "monthly_car_sales": {"class": "periodic", "period": 12.0},
     "uci_air_quality_hourly_co": {"class": "periodic", "period": 24.0},
@@ -40,6 +40,11 @@ GROUND_TRUTH = {
     "hyndman_sunspot_monthly_area": {"class": "periodic", "period": 132.0},
     "hyndman_usconsumption_quarterly_consumption": {"class": "stationary_irregular"},
 }
+
+WHITE_NOISE_CONTROL = ("white_noise_data", Path("data/white_noise_data.csv"))
+WHITE_NOISE_CONTROL_SHA256 = (
+    "4a37f8baff61b44fac3b03722b89fbe9c23007d5fb1a3b6bd43e59165e8e90b6"
+)
 
 
 def _compute_ui_segment_boundaries(total_points: int, segment_count: int) -> list[tuple[int, int]]:
@@ -103,6 +108,9 @@ def _change_point_summary(change_points: dict[str, list[int]], has_seasonality: 
 
 
 def test_comprehensive_dataset_test(tmp_path: Path):
+    assert len(DATASETS) == 10
+    assert WHITE_NOISE_CONTROL[0] not in {name for name, _ in DATASETS}
+
     results: list[dict[str, object]] = []
     evidence_run_ids: list[str] = []
     evidence_path = tmp_path / "comprehensive_evidence.rdf"
@@ -347,6 +355,81 @@ def test_comprehensive_dataset_test(tmp_path: Path):
     assert output_metadata.exists()
 
 
+def test_white_noise_negative_control():
+    name, dataset_path = WHITE_NOISE_CONTROL
+    assert hashlib.sha256(dataset_path.read_bytes()).hexdigest() == WHITE_NOISE_CONTROL_SHA256
+
+    series = load_series_from_csv(dataset_path)
+    api = NotebookThreeStepAPI(series)
+    full_process = api._ensure_ssa().get_process_analysis(scope="full_series")
+    suitability = api.get_suitability_result()
+
+    assert len(series) == 720
+    assert full_process.process_classification.label == "diffuse_noise"
+    assert suitability.is_suitable is False
+    assert not full_process.periodic_components
+    assert not api.get_grouping()
+
+    record = {
+        "evidence_type": "synthetic_negative_control",
+        "execution": "single_shot",
+        "dataset": name,
+        "artifact": str(dataset_path),
+        "sha256": WHITE_NOISE_CONTROL_SHA256,
+        "generator": "np.random.normal(loc=0, scale=1, size=720) with an hourly index",
+        "sample_count": len(series),
+        "sampling_start": str(series.index[0]),
+        "sampling_end": str(series.index[-1]),
+        "producing_test": (
+            "PYTHONPATH=src pytest "
+            "tests/test_comprehensive_dataset.py::test_white_noise_negative_control -q"
+        ),
+        "process_classification": full_process.process_classification.label,
+        "suitability_passed": suitability.is_suitable,
+        "suitability_status": suitability.status,
+        "suitability_reason": suitability.reason,
+        "retained_components": [],
+        "verified_periods": [],
+        "recommendation": (
+            "Stop deterministic SSA reconstruction; consider a noise-oriented, "
+            "stochastic, count, anomaly, or domain-specific model as appropriate."
+        ),
+        "replicated_factorial_inclusion": False,
+    }
+
+    output_dir = Path(os.getenv("COMPREHENSIVE_TEST_OUTPUT", "data/comprehensive_test"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "white_noise_control_results.json").write_text(
+        json.dumps(record, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (output_dir / "white_noise_control_results.md").write_text(
+        "\n".join(
+            [
+                "# White-noise negative control",
+                "",
+                "Single-shot synthetic package guardrail; not an observational "
+                "dataset and not part of the 6,000-cell replicated simulation baseline.",
+                "",
+                "| Field | Result |",
+                "|---|---|",
+                f"| Artifact SHA-256 | `{WHITE_NOISE_CONTROL_SHA256}` |",
+                f"| Samples | {len(series)} |",
+                f"| Sampling | {series.index[0]} to {series.index[-1]} |",
+                f"| Process classification | `{full_process.process_classification.label}` |",
+                f"| Suitability | `{suitability.status}` |",
+                "| Retained deterministic components | none |",
+                "| Verified periods | none |",
+                f"| Recommendation | {record['recommendation']} |",
+                "",
+                f"Producing test: `{record['producing_test']}`.",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+
 def test_generate_test_dataset_report(tmp_path: Path):
     output_file = tmp_path / "dataset_report.md"
     generated = generate_test_dataset_report(output_file)
@@ -357,6 +440,7 @@ def test_generate_test_dataset_report(tmp_path: Path):
     content = output_file.read_text(encoding="utf-8")
     assert "# Test dataset report" in content
     assert "## Dataset summary" in content
+    assert "10 real-world series" in content
     assert "coffee_prices" in content
     assert "hyndman_goog_daily_close" in content
     assert "| Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Variance Explained (%) | Noise Variance (%) | Durbin-Watson |" in content
@@ -367,6 +451,8 @@ def test_generate_test_dataset_report(tmp_path: Path):
     assert "**Active Process**" in content
     assert "`indeterminate` means" in content
     assert "## Indeterminate and unsuitable cases in this run" in content
+    assert "white_noise_data" not in content
+    assert "White-noise negative control" not in content
     assert "| Dataset | Expected Process | Produced Process | Expected Period | Produced Period | Comparison |" in content
     assert "| hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | — | — | Matches |" in content
     goog_row = next(
@@ -385,6 +471,5 @@ def test_generate_test_dataset_report(tmp_path: Path):
     )
     assert "| ✓ | ✓ |" in car_row
     assert "monthly_car_sales | periodic | indeterminate" in content
-    assert "white_noise_data | diffuse_noise | diffuse_noise | unsuitable" in content
     assert "pareidolia" in content
     assert "This tool is not the right exploration choice" in content

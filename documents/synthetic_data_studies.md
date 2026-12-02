@@ -70,6 +70,39 @@ The following DGPs are included.
 The AR(1) process contributes 600 cells. Each of the three signal-bearing DGPs
 contributes 1,800 cells.
 
+### White-noise negative control
+
+A separate single-shot `white_noise_data` control validates the stopping
+workflow for diffuse i.i.d. Gaussian noise. It is not a fifth DGP and is outside
+the 6,000-cell replicated factorial baseline; no replications, SNR levels, or
+factorial cells are added for this case.
+
+The checksummed 720-observation hourly artifact was generated with the
+`np.random.normal(loc=0, scale=1, size=720)` specification and has SHA-256
+`4a37f8baff61b44fac3b03722b89fbe9c23007d5fb1a3b6bd43e59165e8e90b6`.
+It is reproducible with:
+
+```bash
+PYTHONPATH=src pytest tests/test_comprehensive_dataset.py::test_white_noise_negative_control -q
+```
+
+| Field | Result |
+|---|---|
+| Process classification | `diffuse_noise` |
+| Suitability | Rejected: `diffuse_eigen_spectrum` |
+| Retained trend | None |
+| Retained seasonality | None |
+| Verified periods | None |
+| Interpreted signal explained variance | None |
+| Recommendation | Use a noise-oriented, stochastic, count, anomaly, or domain-specific model as appropriate |
+
+This is a successful package guardrail result: `tseda` stops instead of
+constructing an interpretable deterministic decomposition from diffuse noise.
+The structured result is stored in
+`data/comprehensive_test/white_noise_control_results.json`. It is one tested
+example, not a population-level false-decomposition rate or confidence
+statement about white-noise behavior.
+
 ### Recorded outcomes
 
 For each series, the experiment records:

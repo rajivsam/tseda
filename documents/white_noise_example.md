@@ -2,6 +2,12 @@
 
 This example exists to illustrate a specific `tseda` feature: when a series has no sharp spectral structure and the variance is diffuse across the entire eigenspectrum, SSA should not be treated as a meaningful decomposition tool. In that situation, the signal is effectively noise-dominated, and the tool warns the user that the decomposition is not reliable.
 
+`white_noise_data` is a synthetic negative control generated from independent
+Gaussian observations. It remains distributed for software validation, but it
+is not part of the 10-series real-world benchmark or the replicated 6,000-cell
+simulation baseline. Its test treats a correct stop as one successful
+guardrail example, not as a population-level performance estimate.
+
 ## Purpose of the example
 
 The purpose of this example is to show how `tseda` handles a dataset that is not suitable for SSA decomposition. The core idea is simple:

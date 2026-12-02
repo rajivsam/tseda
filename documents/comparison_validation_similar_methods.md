@@ -52,7 +52,8 @@ rescued by trying a method that always returns fitted components.
 
 ### Dataset selection
 
-Five datasets were selected from the 11-dataset comprehensive suite because
+Five datasets were selected from the 10-series observational comprehensive
+suite because
 they are fixed local snapshots, have documented periodic structure, contain
 enough history for their period, and pass full-series suitability triage:
 

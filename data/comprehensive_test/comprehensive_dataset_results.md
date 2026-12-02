@@ -1,7 +1,6 @@
 | Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Signal Explained | Noise | Durbin–Watson |
 |---|---|---|---|---|---|---|---|---:|---:|---:|
 | coffee_prices | stochastic_persistence | stochastic_persistence | — | not evaluated | rejected | rejected | rejected | 0.00 | 0.00 | n/a |
-| white_noise_data | diffuse_noise | diffuse_noise | — | not evaluated | rejected | rejected | rejected | 0.00 | 0.00 | n/a |
 | trimmed_biomass | deterministic_trend | stochastic_persistence | — | not evaluated | rejected | rejected | rejected | 0.00 | 0.00 | n/a |
 | monthly_car_sales | periodic | indeterminate | 12.00 | not evaluated | rejected | rejected | rejected | 0.00 | 0.00 | n/a |
 | uci_air_quality_hourly_co | periodic | periodic | 23.58 | 14 (2005-03-07 19:00:00 → 2005-04-04 01:00:00) | – | ✔ | – | 44.55 | 55.45 | 0.598590202903986 |

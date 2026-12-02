@@ -1,7 +1,7 @@
 # Test dataset report
 
 This report exercises the comprehensive dataset validation workflow implemented in `tests/test_comprehensive_dataset.py`.
-Each built-in time series is loaded, evaluated by `NotebookThreeStepAPI`, and summarized for full/active process classification, verified periods, secondary residual-variance changes, reconstruction behavior, and Durbin-Watson diagnostics.
+The observational benchmark contains exactly 10 real-world series.
 
 ## How to run
 
@@ -21,21 +21,20 @@ The command generates a Markdown summary and exits without starting the Dash UI.
 
 **Pareidolia guardrail.** Stochastic persistence is consistent with a random walk, persistent AR process, or another stochastic trend. For a pure random walk, visual smoothing can create pareidolia—the tendency to see meaningful patterns in random/stochastic variation. Do not interpret smooth SSA level modes as deterministic trend or seasonality. This tool is not the right exploration choice for the level process. Investigate a random-walk, ARIMA/differenced, local-level, or state-space model. If that analysis produces a separately defined residual, innovation, or differenced series, it may be submitted as a new analysis only after it independently passes cadence and identifiability checks.
 
-## Dataset summary
+## Dataset summary: 10 real-world series
 
 | Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Variance Explained (%) | Noise Variance (%) | Durbin-Watson |
 |---|---|---|---|---|---|---|---|---:|---:|---:|
 | coffee_prices | stochastic_persistence | stochastic_persistence | — | not applicable | rejected | rejected | — | 0.00 | 0.00 | n/a |
-| white_noise_data | diffuse_noise | diffuse_noise | — | not applicable | rejected | rejected | — | 0.00 | 0.00 | n/a |
-| trimmed_biomass | deterministic_trend | stationary_irregular | — | 29 (2018-04-13 02:00:00+00:00 → 2018-07-03 18:00:00+00:00) | ✓ | — | — | 93.79 | 6.21 | 1.72 |
+| trimmed_biomass | deterministic_trend | stochastic_persistence | — | 74 (2018-04-12 21:00:00+00:00 → 2018-07-02 22:00:00+00:00) | ✓ | ✓ | — | 81.49 | 18.51 | 0.00 |
 | monthly_car_sales | periodic | indeterminate | 12.00 | none | ✓ | ✓ | — | 96.41 | 3.59 | 2.62 |
-| uci_air_quality_hourly_co | periodic | periodic | 23.58 | 24 (2005-01-16 01:00:00 → 2005-04-03 18:00:00) | ✓ | ✓ | — | 86.65 | 13.35 | 1.76 |
-| ticket_resolution_hourly_nyc311 | periodic | periodic | 24.03 | 13 (2026-04-04 19:00:00 → 2026-05-03 18:00:00) | ✓ | ✓ | — | 43.98 | 56.02 | 2.08 |
+| uci_air_quality_hourly_co | periodic | periodic | 23.58 | 27 (2005-01-09 05:00:00 → 2005-04-03 18:00:00) | — | ✓ | — | 68.27 | 31.73 | 1.08 |
+| ticket_resolution_hourly_nyc311 | periodic | periodic | 24.03 | 15 (2026-04-04 19:00:00 → 2026-05-03 18:00:00) | — | ✓ | — | 21.69 | 78.31 | 1.43 |
 | hyndman_arrivals_quarterly_japan | periodic | periodic | 4.00 | 1 (2002-04-01 00:00:00) | — | ✓ | — | 96.29 | 3.71 | 2.06 |
 | hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | — | not applicable | rejected | rejected | — | 0.00 | 0.00 | n/a |
-| hyndman_hyndsight_daily_pageviews | periodic | periodic | 7.02 | 2 (2014-08-28 00:00:00 → 2014-09-07 00:00:00) | ✓ | ✓ | — | 87.01 | 12.99 | 2.73 |
-| hyndman_sunspot_monthly_area | periodic | stochastic_persistence | 131.46 | 34 (1875-08-01 00:00:00 → 2015-03-01 00:00:00) | ✓ | ✓ | — | 77.40 | 22.60 | 1.54 |
-| hyndman_usconsumption_quarterly_consumption | stationary_irregular | indeterminate | — | 1 (1992-07-01 00:00:00) | ✓ | — | — | 34.39 | 65.61 | 2.22 |
+| hyndman_hyndsight_daily_pageviews | periodic | periodic | 7.02 | none | — | ✓ | — | 63.92 | 36.08 | 1.77 |
+| hyndman_sunspot_monthly_area | periodic | stochastic_persistence | 131.46 | 52 (1876-11-01 00:00:00 → 2015-03-01 00:00:00) | — | ✓ | — | 59.32 | 40.68 | 0.85 |
+| hyndman_usconsumption_quarterly_consumption | stationary_irregular | stochastic_persistence | — | not applicable | n/a | n/a | — | 0.00 | 0.00 | n/a |
 
 ## Ground-truth due diligence
 
@@ -44,7 +43,6 @@ The expected process classes and periods below come from [`test_case_ground_trut
 | Dataset | Expected Process | Produced Process | Expected Period | Produced Period | Comparison |
 |---|---|---|---:|---:|---|
 | coffee_prices | stochastic_persistence | stochastic_persistence | — | — | Matches |
-| white_noise_data | diffuse_noise | diffuse_noise | — | — | Matches |
 | trimmed_biomass | deterministic_trend | deterministic_trend | — | — | Matches |
 | monthly_car_sales | periodic | periodic | 12.00 | 12.00 | Matches |
 | uci_air_quality_hourly_co | periodic | periodic | 24.00 | 23.58 | Matches |
@@ -60,7 +58,5 @@ The expected process classes and periods below come from [`test_case_ground_trut
 | Dataset | Full Process | Active Process | Full Suitability | Interpretation |
 |---|---|---|---|---|
 | coffee_prices | stochastic_persistence | stochastic_persistence | unsuitable | Stochastic persistence is consistent with a random walk, persistent AR process, or another stochastic trend. For a pure random walk, visual smoothing can create pareidolia—the tendency to see meaningful patterns in random/stochastic variation. Do not interpret smooth SSA level modes as deterministic trend or seasonality. This tool is not the right exploration choice for the level process. Investigate a random-walk, ARIMA/differenced, local-level, or state-space model. If that analysis produces a separately defined residual, innovation, or differenced series, it may be submitted as a new analysis only after it independently passes cadence and identifiability checks. |
-| white_noise_data | diffuse_noise | diffuse_noise | unsuitable | diffuse_eigen_spectrum |
 | monthly_car_sales | periodic | indeterminate | suitable | The active regime is underpowered or contradictory; retain the full-series result. |
 | hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | unsuitable | Stochastic persistence is consistent with a random walk, persistent AR process, or another stochastic trend. For a pure random walk, visual smoothing can create pareidolia—the tendency to see meaningful patterns in random/stochastic variation. Do not interpret smooth SSA level modes as deterministic trend or seasonality. This tool is not the right exploration choice for the level process. Investigate a random-walk, ARIMA/differenced, local-level, or state-space model. If that analysis produces a separately defined residual, innovation, or differenced series, it may be submitted as a new analysis only after it independently passes cadence and identifiability checks. |
-| hyndman_usconsumption_quarterly_consumption | stationary_irregular | indeterminate | suitable | The active regime is underpowered or contradictory; retain the full-series result. |

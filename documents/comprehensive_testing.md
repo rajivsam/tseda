@@ -11,12 +11,17 @@ This document defines the test setup for validating `tseda` across multiple data
 
 ## Datasets
 - Coffee prices (`coffee_prices.csv`)
-- Synthetic noise
 - Biomass generation (ENTSOE)
 - Monthly car sales
 - Carbon monoxide (UCI)
 - NYC 311 ticket resolution
 - Hyndman benchmarks (arrivals, goog, hyndsight, sunspot, usconsumption)
+
+These are the 10 observational benchmark series. Synthetic
+`white_noise_data` remains a separately reported, single-shot negative control
+for the stopping workflow. It is not an eleventh real-world dataset and is not
+included in real-world classification, period-discovery, reconstruction, or
+success totals.
 
 ---
 
@@ -59,7 +64,6 @@ This document defines the test setup for validating `tseda` across multiple data
 | Dataset            | Trend | Seasonality | Variance Explained | Change Points        | Durbin–Watson |
 |--------------------|-------|-------------|--------------------|----------------------|---------------|
 | Coffee prices      | ✔     | ✔           | XX%                | Amplitude changes    | 2.01          |
-| Synthetic noise    | –     | –           | 0%                 | None                 | 1.45          |
 | Biomass generation | ✔     | ✔           | XX%                | Amplitude changes    | 2.03          |
 | Car sales          | ✔     | ✔           | XX%                | Amplitude changes    | 2.00          |
 | Carbon monoxide    | ✔     | ✔           | XX%                | Amplitude + phase    | 2.05          |
@@ -67,6 +71,16 @@ This document defines the test setup for validating `tseda` across multiple data
 | Hyndman benchmarks | Mixed | Mixed       | XX%                | Mixed outcomes       | ~2.0          |
 
 *(Replace “XX%” with actual variance explained from test runs.)*
+
+## White-noise negative control
+
+Run the checksummed 720-sample hourly artifact once with
+`tests/test_comprehensive_dataset.py::test_white_noise_negative_control`.
+The expected result is `diffuse_noise`, failed deterministic suitability, no
+retained trend or seasonality, no verified period, and a recommendation to use a
+noise-oriented or domain-appropriate model. Stopping is successful package
+behavior. This single example is outside the 6,000-cell factorial baseline and
+does not support a population-level rate or confidence statement.
 
 ---
 

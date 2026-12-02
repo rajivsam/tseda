@@ -298,16 +298,15 @@ def load_example_series(
 
 
 def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
-    """Generate a markdown summary table for the repository's bundled benchmark datasets.
+    """Generate benchmark and negative-control evidence for bundled datasets.
 
     The output mirrors the comprehensive dataset validation used in
     ``tests/test_comprehensive_dataset.py`` and is suitable for documentation or
     manual inspection from the CLI.
     """
     project_root = Path(__file__).resolve().parents[2]
-    dataset_paths = [
+    real_world_dataset_paths = [
         ("coffee_prices", "data/coffee_prices.csv"),
-        ("white_noise_data", "data/white_noise_data.csv"),
         ("trimmed_biomass", "data/trimmed_biomass - generated_biomass_MW_series.csv"),
         ("monthly_car_sales", "data/monthly-car-sales.csv"),
         ("uci_air_quality_hourly_co", "data/uci_air_quality_hourly_co.csv"),
@@ -320,7 +319,6 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
     ]
     ground_truth = {
         "coffee_prices": {"class": "stochastic_persistence"},
-        "white_noise_data": {"class": "diffuse_noise"},
         "trimmed_biomass": {"class": "deterministic_trend"},
         "monthly_car_sales": {"class": "periodic", "period": 12.0},
         "uci_air_quality_hourly_co": {"class": "periodic", "period": 24.0},
@@ -331,12 +329,11 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "hyndman_sunspot_monthly_area": {"class": "periodic", "period": 132.0},
         "hyndman_usconsumption_quarterly_consumption": {"class": "stationary_irregular"},
     }
-
     def _has_component(explained_variance: dict[str, float], component_name: str) -> bool:
         return float(explained_variance.get(component_name, 0.0)) > 0.0
 
-    rows: list[dict[str, object]] = []
-    for dataset_name, relative_path in dataset_paths:
+    real_world_rows: list[dict[str, object]] = []
+    for dataset_name, relative_path in real_world_dataset_paths:
         series = load_series_from_csv(project_root / relative_path)
         analysis_series = _resolve_ui_analysis_segment(series)
         api = NotebookThreeStepAPI(series)
@@ -366,14 +363,14 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         if not suitability.is_suitable:
             row["Trend"] = "rejected"
             row["Seasonality"] = "rejected"
-            rows.append(row)
+            real_world_rows.append(row)
             continue
 
         grouping = api.suggest_grouping_with_window_autotune()
         if not grouping.grouping:
             row["Trend"] = "n/a"
             row["Seasonality"] = "n/a"
-            rows.append(row)
+            real_world_rows.append(row)
             continue
 
         reconstructed = api.get_reconstruction_metadata(auto_suggest_if_missing=False)
@@ -416,7 +413,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         row["Variance Change-Point Indices"] = ", ".join(
             str(value) for value in variance_change_points
         )
-        rows.append(row)
+        real_world_rows.append(row)
 
     output_file = Path(output_path) if output_path is not None else project_root / "data" / "comprehensive_test" / "comprehensive_dataset_results.md"
     output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -425,7 +422,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "# Test dataset report",
         "",
         "This report exercises the comprehensive dataset validation workflow implemented in `tests/test_comprehensive_dataset.py`.",
-        "Each built-in time series is loaded, evaluated by `NotebookThreeStepAPI`, and summarized for full/active process classification, verified periods, secondary residual-variance changes, reconstruction behavior, and Durbin-Watson diagnostics.",
+        "The observational benchmark contains exactly 10 real-world series.",
         "",
         "## How to run",
         "",
@@ -456,13 +453,13 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "",
         "**Pareidolia guardrail.** " + stochastic_persistence_stop_message(),
         "",
-        "## Dataset summary",
+        "## Dataset summary: 10 real-world series",
         "",
         "| Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Variance Explained (%) | Noise Variance (%) | Durbin-Watson |",
         "|---|---|---|---|---|---|---|---|---:|---:|---:|",
     ]
 
-    for row in rows:
+    for row in real_world_rows:
         dw_value = row["Durbin-Watson"]
         formatted_dw = f"{float(dw_value):.2f}" if dw_value != "n/a" and dw_value is not None else "n/a"
         lines.append(
@@ -495,7 +492,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "|---|---|---|---:|---:|---|",
     ])
 
-    for row in rows:
+    for row in real_world_rows:
         dataset = str(row["Dataset"])
         expected = ground_truth[dataset]
         expected_class = str(expected["class"])
@@ -537,7 +534,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "| Dataset | Full Process | Active Process | Full Suitability | Interpretation |",
         "|---|---|---|---|---|",
     ])
-    for row in rows:
+    for row in real_world_rows:
         active_class = str(row["Active Process"])
         suitability_status = str(row["Full Suitability"])
         interpretation: list[str] = []
@@ -565,7 +562,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
     if not any(
         str(row["Active Process"]) == "indeterminate"
         or str(row["Full Suitability"]) in {"unsuitable", "indeterminate"}
-        for row in rows
+        for row in real_world_rows
     ):
         lines.append("| — | — | — | — | No indeterminate or unsuitable cases in this run. |")
 

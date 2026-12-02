@@ -1,0 +1,20 @@
+{
+  "evidence_type": "synthetic_negative_control",
+  "execution": "single_shot",
+  "dataset": "white_noise_data",
+  "artifact": "data/white_noise_data.csv",
+  "sha256": "4a37f8baff61b44fac3b03722b89fbe9c23007d5fb1a3b6bd43e59165e8e90b6",
+  "generator": "np.random.normal(loc=0, scale=1, size=720) with an hourly index",
+  "sample_count": 720,
+  "sampling_start": "2026-01-25 06:15:37.909964",
+  "sampling_end": "2026-02-24 05:15:37.909964",
+  "producing_test": "PYTHONPATH=src pytest tests/test_comprehensive_dataset.py::test_white_noise_negative_control -q",
+  "process_classification": "diffuse_noise",
+  "suitability_passed": false,
+  "suitability_status": "unsuitable",
+  "suitability_reason": "diffuse_eigen_spectrum",
+  "retained_components": [],
+  "verified_periods": [],
+  "recommendation": "Stop deterministic SSA reconstruction; consider a noise-oriented, stochastic, count, anomaly, or domain-specific model as appropriate.",
+  "replicated_factorial_inclusion": false
+}
