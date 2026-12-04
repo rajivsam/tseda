@@ -732,33 +732,36 @@ class SSADecomposition:
 
         fig = go.Figure()
 
-        fig.add_trace(go.Scatter(
-            x=dates,
-            y=raw_signal.values,
-            mode="lines",
-            name="Raw Signal",
-            line=dict(color="#5a5a5a", width=1.5),
-            opacity=0.7,
-        ))
+        if raw_signal is not None:
+            fig.add_trace(go.Scatter(
+                x=dates,
+                y=raw_signal.values,
+                mode="lines",
+                name="Raw Signal",
+                line=dict(color="#5a5a5a", width=1.5),
+                opacity=0.7,
+            ))
 
-        fig.add_trace(go.Scatter(
-            x=dates,
-            y=smoothed_signal.values,
-            mode="lines",
-            name="Smoothed Signal",
-            line=dict(color="#000000", width=2, dash="dash"),
-        ))
+        if smoothed_signal is not None:
+            fig.add_trace(go.Scatter(
+                x=dates,
+                y=smoothed_signal.values,
+                mode="lines",
+                name="Smoothed Signal",
+                line=dict(color="#000000", width=2, dash="dash"),
+            ))
 
         colors = ["#1b4f72", "#145a32", "#784212", "#4a235a", "#7b241c"]
         for i, key in enumerate(signal_keys):
             group_signal = self.get_reconstructed_series(key)
-            fig.add_trace(go.Scatter(
-                x=dates,
-                y=group_signal.values,
-                mode="lines",
-                name=key,
-                line=dict(width=1.5, color=colors[i % len(colors)]),
-            ))
+            if group_signal is not None:
+                fig.add_trace(go.Scatter(
+                    x=dates,
+                    y=group_signal.values,
+                    mode="lines",
+                    name=key,
+                    line=dict(width=1.5, color=colors[i % len(colors)]),
+                ))
 
         if show_variance_change_points:
             for i, cp_idx in enumerate(self._detect_variance_change_points()):
@@ -832,7 +835,7 @@ class SSADecomposition:
         """Run the internal change-point detection logic and return detected indices."""
         smoothed_signal = self.get_reconstructed_series("smoothed_signal")
         if smoothed_signal is None:
-            raise ValueError("Smoothed signal is unavailable. Ensure reconstruction grouping is applied.")
+            smoothed_signal = self.get_reconstructed_series("raw_signal")
 
         n = len(smoothed_signal)
         penalty = float(np.log(max(n, 2)))
@@ -945,6 +948,15 @@ class SSADecomposition:
 
         self._ensure_reconstruction_cache()
         smoothed_signal = self.get_reconstructed_series("smoothed_signal")
+        if smoothed_signal is None:
+            smoothed_signal = self.get_reconstructed_series("raw_signal")
+        if smoothed_signal is None:
+            raise ValueError("Neither a reconstructed signal nor the raw signal is available.")
+        source_label = (
+            "Reconstructed Signal"
+            if self._group_signals
+            else "Raw Signal (noise-only grouping)"
+        )
         dates = self._series.index
         n = len(smoothed_signal)
         penalty = float(np.log(max(n, 2)))
@@ -1032,7 +1044,7 @@ class SSADecomposition:
         segment_frame = pd.DataFrame(
             {
                 "date": dates,
-                "Smoothed Signal": smoothed_signal.values,
+                source_label: smoothed_signal.values,
                 "segment": [f"segment-{s}" for s in segment_ids],
             }
         )
@@ -1045,7 +1057,7 @@ class SSADecomposition:
                 x=dates,
                 y=smoothed_signal.values,
                 mode="lines",
-                name="Smoothed Signal",
+                name=source_label,
                 line=dict(color="steelblue", width=2),
             )
         )

@@ -8,30 +8,30 @@ A useful framing for the repo is that `tseda` is an aid for the cold-start probl
 
 Use these files as the primary sources of project context before making changes:
 
-- [README.md](README.md) — package overview, installation, and quick-start usage
-- [documents/PRODUCT.md](documents/PRODUCT.md) — product goals and value proposition
-- [documents/ARCHITECTURE.md](documents/ARCHITECTURE.md) — system architecture and design principles
-- [documents/CONTRIBUTING.md](documents/CONTRIBUTING.md) — contributor workflow and expectations
-- [.github/copilot-instructions.md](.github/copilot-instructions.md) — repo-specific AI guidance
+- [README.md](../README.md) — package overview, installation, and quick-start usage
+- [PRODUCT.md](PRODUCT.md) — product goals and value proposition
+- [ARCHITECTURE.md](ARCHITECTURE.md) — system architecture and design principles
+- [CONTRIBUTING.md](CONTRIBUTING.md) — contributor workflow and expectations
+- [.github/copilot-instructions.md](../.github/copilot-instructions.md) — repo-specific AI guidance
 
 ## Working conventions
 
 - Run Python commands with `PYTHONPATH=src` when working from the repo root.
 - Keep edits within the repository root unless the user explicitly requests otherwise.
 - Follow the existing `src/tseda` package layout instead of creating ad hoc modules.
-- Add or update tests under [tests/](tests/) when behavior changes.
-- Treat threshold and heuristic settings in [src/tseda/config/tseda_config.yaml](src/tseda/config/tseda_config.yaml) as the configuration source of truth.
+- Add or update tests under [tests/](../tests/) when behavior changes.
+- Treat threshold and heuristic settings in [src/tseda/config/tseda_config.yaml](../src/tseda/config/tseda_config.yaml) as the configuration source of truth.
 
 ## Package map
 
-- Main package: [src/tseda/](src/tseda/)
-- Notebook workflow: [src/tseda/notebook_api.py](src/tseda/notebook_api.py)
-- Evidence record construction and validation: [src/tseda/evidence_capture.py](src/tseda/evidence_capture.py)
-- KMDS persistence adapter: [src/tseda/data_writers/kmds_writer.py](src/tseda/data_writers/kmds_writer.py)
-- KMDS read/export compatibility: [src/tseda/dataloader/kmds_data_loader.py](src/tseda/dataloader/kmds_data_loader.py)
-- UI entrypoint: [src/tseda/user_interface/ts_analyze_ui.py](src/tseda/user_interface/ts_analyze_ui.py)
-- Documentation: [docs/](docs/) and [documents/](documents/)
-- Tests: [tests/](tests/)
+- Main package: [src/tseda/](../src/tseda/)
+- Notebook workflow: [src/tseda/notebook_api.py](../src/tseda/notebook_api.py)
+- Evidence record construction and validation: [src/tseda/evidence_capture.py](../src/tseda/evidence_capture.py)
+- KMDS persistence adapter: [src/tseda/data_writers/kmds_writer.py](../src/tseda/data_writers/kmds_writer.py)
+- KMDS read/export compatibility: [src/tseda/dataloader/kmds_data_loader.py](../src/tseda/dataloader/kmds_data_loader.py)
+- UI entrypoint: [src/tseda/user_interface/ts_analyze_ui.py](../src/tseda/user_interface/ts_analyze_ui.py)
+- Documentation: [documents/](./), including the [Sphinx and user guides](docs/)
+- Tests: [tests/](../tests/)
 
 ## Typical validation commands
 

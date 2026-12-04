@@ -26,6 +26,53 @@ def test_notebook_api_window_and_grouping_controls():
     assert api.get_grouping()
 
 
+def test_notebook_api_supports_explicit_full_series_and_active_regime_modes(monkeypatch):
+    series = _build_daily_series(n=72)
+    calls = []
+
+    def fail_if_segmented(*args, **kwargs):
+        calls.append(True)
+        raise AssertionError("full-series mode must bypass PELT")
+
+    monkeypatch.setattr(
+        "tseda.notebook_api._compute_ui_segment_boundaries",
+        fail_if_segmented,
+    )
+    full_api = NotebookThreeStepAPI(
+        series,
+        window=12,
+        apply_window_refinement=False,
+        analysis_mode="full_series",
+    )
+
+    assert full_api.get_analysis_mode() == "full_series"
+    assert full_api.series.equals(series)
+    assert full_api.get_analysis_boundaries() == ([(0, 72)], (0, 72))
+    assert calls == []
+
+
+def test_notebook_api_can_switch_to_detected_active_regime(monkeypatch):
+    series = _build_daily_series(n=240)
+    monkeypatch.setattr(
+        "tseda.notebook_api._compute_ui_segment_boundaries",
+        lambda *args, **kwargs: [(0, 120), (120, 240)],
+    )
+
+    api = NotebookThreeStepAPI(
+        series,
+        window=12,
+        apply_window_refinement=False,
+        analysis_mode="active_regime",
+    )
+
+    assert api.get_analysis_mode() == "active_regime"
+    assert api.series.equals(series.iloc[120:240])
+    assert api.get_analysis_boundaries() == ([(0, 120), (120, 240)], (120, 240))
+
+    assert api.set_analysis_mode("full_series", apply_window_refinement=False) == "full_series"
+    assert api.series.equals(series)
+
+
 def test_notebook_api_kde_bin_algorithm_and_step3_outputs():
     series = _build_daily_series()
     api = NotebookThreeStepAPI(series, window=12)

@@ -358,7 +358,7 @@ Important control points are explicit in the notebook API:
 
 For a complete multi-dataset notebook walkthrough, see:
 
-- ``docs/tutorial.md``
+- ``documents/docs/tutorial.md``
 
 References
 ----------

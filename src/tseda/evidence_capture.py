@@ -592,8 +592,13 @@ def _segmentation_payload(
     }
 
 
-def _decision_payload(process_assessment: Mapping[str, Any]) -> dict[str, Any]:
-    active = process_assessment.get("active_regime") or {}
+def _decision_payload(
+    process_assessment: Mapping[str, Any],
+    selected_scope: str = "active_regime",
+) -> dict[str, Any]:
+    if selected_scope not in {"active_regime", "full_series"}:
+        raise ValueError("selected_scope must be 'active_regime' or 'full_series'.")
+    active = process_assessment.get(selected_scope) or {}
     suitability = active.get("decomposition_suitability") or {}
     classification = active.get("process_classification") or {}
     status = suitability.get("status")
@@ -623,11 +628,11 @@ def _decision_payload(process_assessment: Mapping[str, Any]) -> dict[str, Any]:
             "reason": (assessment.get("decomposition_suitability") or {}).get("reason"),
         }
         for scope, assessment in process_assessment.items()
-        if scope != "active_regime"
+        if scope != selected_scope
     ]
     return {
         "state": state,
-        "scope": "active_regime",
+        "scope": selected_scope,
         "reason_codes": codes,
         "reason": reason,
         "supporting_checks": active.get("evidence", {}),
@@ -644,10 +649,26 @@ def _decomposition_payload(
     window_history: Sequence[int] | None,
 ) -> dict[str, Any]:
     if decision.get("state") != "proceed":
-        return {
+        payload = {
             "status": "not_attempted",
             "reason": "not_attempted_after_%s" % decision.get("state"),
         }
+        if ssa_object is not None:
+            window = int(getattr(ssa_object, "_window", 0))
+            series_length = len(getattr(ssa_object, "_series", []))
+            payload.update(
+                {
+                    "window": window,
+                    "window_selection_history": [
+                        int(item) for item in (window_history or [window])
+                    ],
+                    "trajectory_dimensions": [
+                        max(0, series_length - window + 1),
+                        window,
+                    ],
+                }
+            )
+        return payload
     if ssa_object is None:
         return {"status": "not_attempted", "reason": "ssa_object_unavailable"}
 
@@ -722,6 +743,7 @@ def build_evidence_record(
     downstream_use: Sequence[str] | str | None = None,
     configuration_overrides: Mapping[str, Any] | None = None,
     additional_errors: Sequence[Mapping[str, Any]] | None = None,
+    selected_analysis_scope: str = "active_regime",
 ) -> dict[str, Any]:
     """Build one canonical, validated KMDS analysis-run record."""
     full = full_series if full_series is not None else series
@@ -765,15 +787,15 @@ def build_evidence_record(
             "reason": "invalid_input_before_segmentation",
         }
     else:
-        decision = _decision_payload(assessment)
+        decision = _decision_payload(assessment, selected_analysis_scope)
         segmentation = _segmentation_payload(
             full,
             raw_boundaries=raw_boundaries,
             adjustment=segment_adjustment,
             selected_boundaries=selected_boundaries,
-            selected_scope=f"active_regime:{selected_boundaries[0]}:{selected_boundaries[1]}"
+            selected_scope=f"{selected_analysis_scope}:{selected_boundaries[0]}:{selected_boundaries[1]}"
             if selected_boundaries
-            else "active_regime",
+            else selected_analysis_scope,
             advisor_model=advisor_model,
             selected_model=selected_model or advisor_model,
             model_selection_source=model_selection_source,

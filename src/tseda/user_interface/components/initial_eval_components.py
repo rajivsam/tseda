@@ -152,12 +152,13 @@ def create_box_plot(series: pd.Series) -> go.Figure:
     return fig
 
 
-def create_scatter_plot(series: pd.Series) -> go.Figure:
-    """Build a scatter/line plot with the full series segmented by color.
-
-    The Step-1 overview should show how the whole series is partitioned, while the
-    downstream analysis remains bound to the selected segment only.
-    """
+def create_scatter_plot(
+    series: pd.Series,
+    *,
+    show_segmentation: bool = False,
+    segment_boundaries: list[tuple[int, int]] | None = None,
+) -> go.Figure:
+    """Build a full-series scatter plot with optional regime overlays."""
     x_values = series.index
     y_values = series.values
 
@@ -168,17 +169,26 @@ def create_scatter_plot(series: pd.Series) -> go.Figure:
     else:
         trend_values = y_values
 
-    cadence = infer_cadence_from_series(series)
-    min_points = resolve_minimum_segment_points(cadence=cadence, series=series)
-    segment_count = max(2, min(5, len(series) // max(1, min_points))) if len(series) > 1 else 1
-    boundaries = []
-    if segment_count > 1:
-        for idx in range(segment_count):
-            start = idx * (len(series) // segment_count)
-            end = len(series) if idx == segment_count - 1 else (idx + 1) * (len(series) // segment_count)
-            boundaries.append((start, end))
+    if not show_segmentation:
+        boundaries: list[tuple[int, int]] = []
+    elif segment_boundaries is not None:
+        boundaries = [
+            (max(0, int(start)), min(len(series), int(end)))
+            for start, end in segment_boundaries
+            if 0 <= int(start) < int(end)
+        ]
     else:
-        boundaries = [(0, len(series))]
+        cadence = infer_cadence_from_series(series)
+        min_points = resolve_minimum_segment_points(cadence=cadence, series=series)
+        segment_count = max(2, min(5, len(series) // max(1, min_points))) if len(series) > 1 else 1
+        boundaries = []
+        if segment_count > 1:
+            for idx in range(segment_count):
+                start = idx * (len(series) // segment_count)
+                end = len(series) if idx == segment_count - 1 else (idx + 1) * (len(series) // segment_count)
+                boundaries.append((start, end))
+        else:
+            boundaries = [(0, len(series))]
 
     colors = ["#ff7f0e", "#4c78a8", "#54a24b", "#e45756", "#b279a2"]
 
@@ -222,8 +232,9 @@ def create_scatter_plot(series: pd.Series) -> go.Figure:
         )
     )
 
+    scope_label = "Change-point regimes" if show_segmentation else "Full-series scope"
     fig.update_layout(
-        title={"text": "Series Scatter Plot", "x": 0.5, "xanchor": "center"},
+        title={"text": f"Series Scatter Plot — {scope_label}", "x": 0.5, "xanchor": "center"},
         template="plotly_white",
         margin=dict(l=20, r=20, t=40, b=20),
         height=400,

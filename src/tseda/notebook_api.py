@@ -57,6 +57,7 @@ AVAILABLE_BIN_ALGORITHMS = (
     "sturges",
     "sqrt",
 )
+AVAILABLE_ANALYSIS_MODES = ("full_series", "active_regime")
 
 EXAMPLE_DATASETS: dict[str, str] = {
     "coffee_prices": "data/coffee_prices.csv",
@@ -72,6 +73,7 @@ def _compute_ui_segment_boundaries(
     total_points: int,
     segment_count: int,
     source_series: pd.Series | None = None,
+    model: str = "l2",
 ) -> list[tuple[int, int]]:
     """Mirror the UI boundary selection logic for the selected analysis segment."""
     if total_points <= 0:
@@ -88,7 +90,7 @@ def _compute_ui_segment_boundaries(
         try:
             labels = PELT_ChangePointEstimator(
                 active_series,
-                model="l2",
+                model=model,
             ).predict_series()
             raw_breaks = [
                 index
@@ -141,6 +143,71 @@ def _resolve_ui_analysis_segment(series: pd.Series) -> pd.Series:
         selected_start, selected_end = adjustment["selected_segment"]
 
     return series.iloc[selected_start:selected_end]
+
+
+def _resolve_analysis_target(
+    series: pd.Series,
+    *,
+    mode: str,
+    segment_index: int | None = None,
+    pelt_model: str = "l2",
+) -> tuple[pd.Series, list[tuple[int, int]], tuple[int, int], dict[str, Any]]:
+    """Resolve the series analyzed for an explicit scope selection."""
+    if mode not in AVAILABLE_ANALYSIS_MODES:
+        raise ValueError(
+            f"analysis_mode must be one of {AVAILABLE_ANALYSIS_MODES}."
+        )
+
+    cadence = infer_cadence_from_series(series)
+    min_points = resolve_minimum_segment_points(cadence=cadence, series=series)
+    if mode == "full_series":
+        return series, [(0, len(series))], (0, len(series)), {}
+
+    segment_count = max(1, min(5, len(series) // max(1, min_points)))
+    boundaries = _compute_ui_segment_boundaries(
+        len(series),
+        segment_count,
+        source_series=series,
+        model=pelt_model,
+    )
+    if not boundaries:
+        return series, boundaries, (0, len(series)), {}
+
+    selected_index = len(boundaries) - 1 if segment_index is None else int(segment_index)
+    if selected_index < 0:
+        selected_index += len(boundaries)
+    if selected_index < 0 or selected_index >= len(boundaries):
+        raise IndexError(
+            f"segment_index {segment_index} is outside the detected "
+            f"{len(boundaries)}-segment range."
+        )
+
+    selected_bounds = boundaries[selected_index]
+    adjustment = build_adjusted_analysis_segment(
+        series.to_numpy(),
+        segments=boundaries,
+        min_points=min_points,
+        half_life=float(
+            ConfigurationManager.get(
+                "segmentation.final_segment_half_life", 30.0
+            )
+        ),
+        threshold=float(
+            ConfigurationManager.get(
+                "segmentation.final_segment_weight_threshold", 0.95
+            )
+        ),
+        cadence=cadence,
+    )
+    if adjustment.get("is_adjusted") and selected_index == len(boundaries) - 1:
+        selected_bounds = tuple(map(int, adjustment["selected_segment"]))
+
+    return (
+        series.iloc[selected_bounds[0] : selected_bounds[1]],
+        boundaries,
+        selected_bounds,
+        adjustment,
+    )
 
 
 @dataclass(slots=True)
@@ -583,6 +650,9 @@ class NotebookThreeStepAPI:
         series: pd.Series,
         window: int | None = None,
         apply_window_refinement: bool = True,
+        analysis_mode: str = "full_series",
+        segment_index: int | None = None,
+        pelt_model: str = "l2",
     ) -> None:
         """Create a notebook workflow session for one time series.
 
@@ -593,13 +663,33 @@ class NotebookThreeStepAPI:
                 is used.
             apply_window_refinement: Whether to apply the same eigen-tail
                 refinement loop used by the UI.
+            analysis_mode: ``"full_series"`` analyzes all observations, while
+                ``"active_regime"`` runs PELT segmentation and analyzes one
+                detected regime (the final regime by default).
+            segment_index: Regime to use in ``"active_regime"`` mode.
+            pelt_model: Cost model identifier retained with segmentation
+                metadata. PELT currently supports ``"l2"`` and ``"rbf"``.
 
         Raises:
             ValueError: If a valid default window cannot be inferred.
         """
         ConfigurationManager.load_config()
-        self._input_series = series.copy()
-        self._series = self._validate_series(series)
+        self._input_series = self._validate_series(series)
+        self._full_series = self._input_series.copy()
+        (
+            self._series,
+            self._segment_boundaries,
+            self._selected_boundaries,
+            self._segment_adjustment,
+        ) = _resolve_analysis_target(
+            self._full_series,
+            mode=analysis_mode,
+            segment_index=segment_index,
+            pelt_model=pelt_model,
+        )
+        self._analysis_mode = analysis_mode
+        self._segment_index = segment_index
+        self._pelt_model = pelt_model
         self._sampling = SamplingProp(self._series)
 
         inferred_window = self._sampling._freq_window
@@ -644,8 +734,57 @@ class NotebookThreeStepAPI:
 
     @property
     def series(self) -> pd.Series:
-        """Return the validated input series."""
+        """Return the validated series currently targeted for analysis."""
         return self._series.copy()
+
+    @property
+    def full_series(self) -> pd.Series:
+        """Return the complete validated source series."""
+        return self._full_series.copy()
+
+    def get_analysis_mode(self) -> str:
+        """Return the active analysis scope."""
+        return self._analysis_mode
+
+    def get_analysis_boundaries(self) -> tuple[list[tuple[int, int]], tuple[int, int]]:
+        """Return detected regime boundaries and effective selected bounds."""
+        return list(self._segment_boundaries), tuple(self._selected_boundaries)
+
+    def set_analysis_mode(
+        self,
+        analysis_mode: str,
+        segment_index: int | None = None,
+        *,
+        apply_window_refinement: bool = True,
+    ) -> str:
+        """Switch between full-series and PELT active-regime analysis."""
+        (
+            active_series,
+            boundaries,
+            selected_boundaries,
+            adjustment,
+        ) = _resolve_analysis_target(
+            self._full_series,
+            mode=analysis_mode,
+            segment_index=segment_index,
+            pelt_model=self._pelt_model,
+        )
+        self._series = active_series
+        self._segment_boundaries = boundaries
+        self._selected_boundaries = selected_boundaries
+        self._segment_adjustment = adjustment
+        self._analysis_mode = analysis_mode
+        self._segment_index = segment_index
+        self._sampling = SamplingProp(self._series)
+        inferred_window = self._sampling._freq_window
+        if inferred_window is None or int(inferred_window) <= 0:
+            inferred_window = self._window
+        self._window_history = []
+        self._build_decomposition(
+            min(int(inferred_window), max(1, len(self._series) // 2)),
+            apply_window_refinement=apply_window_refinement,
+        )
+        return self._analysis_mode
 
     def get_configuration(self) -> dict[str, Any]:
         """Return the effective full configuration dictionary.
@@ -720,27 +859,43 @@ class NotebookThreeStepAPI:
         full_series = (
             self._validate_series(full_series)
             if full_series is not None
-            else self._series
+            else self._full_series
         )
-        advisor_model = self.get_segment_model_advice(full_series)
+        uses_session_scope = full_series.equals(self._full_series)
+        advisor_model = (
+            self.get_segment_model_advice(full_series)
+            if self._analysis_mode == "active_regime"
+            else None
+        )
         boundaries = list(
-            raw_boundaries or compute_pelt_regime_boundaries(full_series)
+            raw_boundaries
+            or (
+                self._segment_boundaries
+                if uses_session_scope
+                else compute_pelt_regime_boundaries(full_series)
+            )
         )
         if segment_adjustment is None:
-            segment_adjustment = build_adjusted_analysis_segment(
-                full_series,
-                segments=boundaries,
-                min_points=resolve_minimum_segment_points(
+            segment_adjustment = (
+                self._segment_adjustment
+                if uses_session_scope
+                else build_adjusted_analysis_segment(
+                    full_series,
+                    segments=boundaries,
+                    min_points=resolve_minimum_segment_points(
+                        cadence=infer_cadence_from_series(full_series),
+                        series=full_series,
+                    ),
+                    half_life=float(ConfigurationManager.get("segmentation.final_segment_half_life", 30.0)),
+                    threshold=float(ConfigurationManager.get("segmentation.final_segment_weight_threshold", 0.95)),
                     cadence=infer_cadence_from_series(full_series),
-                    series=full_series,
-                ),
-                half_life=float(ConfigurationManager.get("segmentation.final_segment_half_life", 30.0)),
-                threshold=float(ConfigurationManager.get("segmentation.final_segment_weight_threshold", 0.95)),
-                cadence=infer_cadence_from_series(full_series),
+                )
             )
         if selected_boundaries is None:
             active_locations = full_series.index.get_indexer(self._series.index)
-            if (
+            if uses_session_scope:
+                selected_boundaries = tuple(self._selected_boundaries)
+            elif (
                 np.all(active_locations >= 0)
                 and len(active_locations)
                 and len(active_locations) < len(full_series)
@@ -785,6 +940,8 @@ class NotebookThreeStepAPI:
             scope="full_series",
             run_monte_carlo=run_monte_carlo,
         ).to_dict()
+        if self._analysis_mode == "full_series":
+            active_process = full_process
         record = build_canonical_evidence_record(
             active_series,
             full_series=full_series,
@@ -800,8 +957,16 @@ class NotebookThreeStepAPI:
             selected_boundaries=selected_boundaries,
             segment_adjustment=segment_adjustment,
             advisor_model=advisor_model,
-            selected_model=selected_pelt_model or advisor_model,
-            model_selection_source=pelt_model_source,
+            selected_model=(
+                selected_pelt_model or advisor_model
+                if self._analysis_mode == "active_regime"
+                else None
+            ),
+            model_selection_source=(
+                pelt_model_source
+                if self._analysis_mode == "active_regime"
+                else "not_applicable_full_series"
+            ),
             entry_point=entry_point,
             dataset_name=dataset_name,
             data_source=data_source,
@@ -814,6 +979,7 @@ class NotebookThreeStepAPI:
             analyst_note=analyst_note,
             manual_configuration_overrides=self._manual_configuration_overrides,
             adjusted_final_regime_accepted=adjusted_final_regime_accepted,
+            selected_analysis_scope=self._analysis_mode,
             analysis_purpose=analysis_purpose,
             downstream_use=downstream_use,
             additional_errors=additional_errors,
@@ -944,7 +1110,12 @@ class NotebookThreeStepAPI:
         Returns:
             Plotly time-series scatter figure.
         """
-        return create_scatter_plot(self._series)
+        show_segmentation = self._analysis_mode == "active_regime"
+        return create_scatter_plot(
+            self._full_series,
+            show_segmentation=show_segmentation,
+            segment_boundaries=self._segment_boundaries if show_segmentation else None,
+        )
 
     def get_acf_plot(self, lags: int = 40) -> go.Figure:
         """Get the Step-1 autocorrelation plot.
@@ -1159,7 +1330,10 @@ class NotebookThreeStepAPI:
 
     def get_process_analyses_by_scope(self) -> dict[str, dict[str, Any]]:
         """Return full-series and reproducible default active-regime analyses."""
-        active_series = _resolve_ui_analysis_segment(self._series)
+        active_series = _resolve_analysis_target(
+            self._full_series,
+            mode="active_regime",
+        )[0]
         active_api = NotebookThreeStepAPI(
             active_series,
             apply_window_refinement=True,

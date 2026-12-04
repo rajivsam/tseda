@@ -5,6 +5,7 @@ from importlib.resources import files
 from tseda.notebook_api import (
 	EXAMPLE_DATASETS,
 	AVAILABLE_BIN_ALGORITHMS,
+	AVAILABLE_ANALYSIS_MODES,
 	NotebookThreeStepAPI,
 	SuitabilityResult,
 	list_example_datasets,
@@ -48,6 +49,7 @@ def get_agent_instructions() -> str:
 __all__ = [
 	"__version__",
 	"AVAILABLE_BIN_ALGORITHMS",
+	"AVAILABLE_ANALYSIS_MODES",
 	"EXAMPLE_DATASETS",
 	"EVIDENCE_SCHEMA_VERSION",
 	"DEFAULT_MIN_SEGMENT_POINTS",

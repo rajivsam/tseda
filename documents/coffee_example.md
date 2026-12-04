@@ -1,6 +1,6 @@
 # Coffee example: a segment-first workflow in practice
 
-This example follows the `tseda` workflow on the monthly coffee prices series. It is designed to mirror the sequence described in `about_tseda.md`: start with a broad preliminary assessment, then isolate a segment of interest, run SSA decomposition on that segment, and finally validate the result with diagnostics and operational interpretation.
+This example follows the `tseda` workflow on the monthly coffee prices series. It is designed to mirror the sequence described in [about_tseda.md](about_tseda.md): start with a broad preliminary assessment, then isolate a segment of interest, run SSA decomposition on that segment, and finally validate the result with diagnostics and operational interpretation.
 
 This example illustrates how the variance components of the signal, together with the broader context of the observation period, are captured through multiple plots, an iterative analysis workflow, validation of modeling choices, and the logging of findings for future reference. Although independent tools can perform these steps, this toolkit consolidates a practical workflow into a single interface for operational planning and model development.
 
@@ -21,7 +21,7 @@ These preliminary diagnostics help answer a simple but important question: does 
 ## 2. Regime selection: identify the segment to analyze
 
 
-The next stage in the workflow is segmentation. `tseda` applies change-point detection to the raw series and identifies contiguous periods with broadly similar statistical behavior. The coffee series spans more than three decades, from 1991 to the present, and contains several distinct statistical regimes. These regimes are identified and plotted automatically. In practice, analysts are usually most interested in the current regime. Occasionally, however, the most recent regime contains too little data to support a meaningful decomposition. In those cases, `tseda` applies the half-life based window adjustment described in [half_life_window_adjustment.md](../half_life_window_adjustment.md) to define a representative recent segment for analysis. If the final segment is too short, then the UI will indicate this as shown below.
+The next stage in the workflow is segmentation. `tseda` applies change-point detection to the raw series and identifies contiguous periods with broadly similar statistical behavior. The coffee series spans more than three decades, from 1991 to the present, and contains several distinct statistical regimes. These regimes are identified and plotted automatically. In practice, analysts are usually most interested in the current regime. Occasionally, however, the most recent regime contains too little data to support a meaningful decomposition. In those cases, `tseda` applies the half-life based window adjustment described in [half_life_window_adjustment.md](half_life_window_adjustment.md) to define a representative recent segment for analysis. If the final segment is too short, then the UI will indicate this as shown below.
 
 ![Short final-segment adjustment alert](../assets/images/coffee_short_final_segment_alert.png)
 

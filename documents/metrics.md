@@ -15,5 +15,5 @@
 ## Documentation metrics
 
 - OKF documentation coverage: number of completed OKF docs in `documents/`.
-- User guide update frequency: number of updates to `docs/user_guide.md` per release.
+- User guide update frequency: number of updates to `documents/docs/user_guide.md` per release.
 - ReadTheDocs build success rate: percentage of successful builds on the main branch.

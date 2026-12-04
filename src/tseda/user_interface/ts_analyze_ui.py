@@ -72,6 +72,8 @@ except Exception as e:
 MAX_FILE_LINES = ConfigurationManager.get("file_upload.max_file_lines", 2000)
 
 series: pd.Series | None = None
+source_series: pd.Series | None = None
+current_analysis_mode = "full_series"
 window_size: int = 0
 ssa_obj: SSADecomposition | None = None
 WINDOW_EXT_OPTIMAL = int(ConfigurationManager.get("window_selection.window_ext_optimal", 5))
@@ -107,7 +109,7 @@ def navigate_steps(
     selected_segment_value: int | str | None,
 ) -> tuple[dict[str, str] | Any, dict[str, str] | Any, dict[str, str] | Any, int, bool, bool, int | Any, int | Any]:
     """Navigate the three-step workflow and update progress/navigation state."""
-    global series, window_size
+    global series, source_series, current_analysis_mode, window_size, ssa_obj
 
     # Determine which button was clicked
     ctx = dash.callback_context
@@ -123,55 +125,72 @@ def navigate_steps(
 
     if button_id == 'next-btn' and current_step < 3:
         if current_step == 1 and series is not None and len(series) > 0:
-            required_points = resolve_minimum_segment_points(cadence=infer_cadence_from_series(series))
-            boundaries = compute_segment_boundaries(len(series), max(1, min(5, len(series) // max(1, required_points))))
-            segment_index = coerce_segment_index(selected_segment_value, fallback=max(0, len(boundaries) - 1))
-            if segment_index < len(boundaries):
+            if source_series is None:
+                source_series = series.copy()
+            full_input = source_series
+            if is_full_series_selection(selected_segment_value):
+                current_analysis_mode = "full_series"
+                active_segment = full_input
+                adjustment = {}
+            else:
+                current_analysis_mode = "active_regime"
+                required_points = resolve_minimum_segment_points(cadence=infer_cadence_from_series(full_input))
+                boundaries = compute_segment_boundaries(len(full_input), max(1, min(5, len(full_input) // max(1, required_points))))
+                segment_index = coerce_segment_index(selected_segment_value, fallback=max(0, len(boundaries) - 1))
+                if not boundaries or segment_index >= len(boundaries):
+                    return dash.no_update, dash.no_update, dash.no_update, current_step, True, True, dash.no_update, dash.no_update
                 segment_start, segment_end = boundaries[segment_index]
                 if segment_index == len(boundaries) - 1:
-                    adjusted_segment, adjustment = _resolve_segment_adjustment(series, boundaries, segment_index)
+                    adjusted_segment, adjustment = _resolve_segment_adjustment(full_input, boundaries, segment_index)
                     if adjustment.get("is_adjusted"):
                         segment_start, segment_end = adjusted_segment
-                active_segment = series.iloc[segment_start:segment_end]
-                if len(active_segment) < 4:
-                    return (
-                        {'display': 'block'},
-                        {'display': 'none'},
-                        {'display': 'none'},
-                        1,
-                        True,
-                        True,
-                        dash.no_update,
-                        dash.no_update,
-                    )
-                active_window = min(
-                    int(SamplingProp(active_segment)._freq_window or window_size or 2),
-                    len(active_segment) // 2,
+                active_segment = full_input.iloc[segment_start:segment_end]
+            if len(active_segment) < 4:
+                return (
+                    {'display': 'block'},
+                    {'display': 'none'},
+                    {'display': 'none'},
+                    1,
+                    True,
+                    True,
+                    dash.no_update,
+                    dash.no_update,
                 )
-                assessment_ssa = SSADecomposition(active_segment, active_window)
-                assessment = assessment_ssa.get_process_analysis(scope="active_regime")
-                if assessment.decomposition_suitability.status == "unsuitable":
-                    return (
-                        {'display': 'block'},
-                        {'display': 'none'},
-                        {'display': 'none'},
-                        1,
-                        True,
-                        True,
-                        dash.no_update,
-                        dash.no_update,
-                    )
-                series = active_segment
-                if len(series) > 0:
-                    sampling_props = SamplingProp(series)
-                    if sampling_props._freq_window is not None and sampling_props._freq_window > 0:
-                        window_size = int(sampling_props._freq_window)
+            active_window = min(
+                int(SamplingProp(active_segment)._freq_window or window_size or 2),
+                len(active_segment) // 2,
+            )
+            assessment_ssa = SSADecomposition(active_segment, active_window)
+            assessment = assessment_ssa.get_process_analysis(scope=current_analysis_mode)
+            if assessment.decomposition_suitability.status == "unsuitable":
+                return (
+                    {'display': 'block'},
+                    {'display': 'none'},
+                    {'display': 'none'},
+                    1,
+                    True,
+                    True,
+                    dash.no_update,
+                    dash.no_update,
+                )
+            series = active_segment
+            sampling_props = SamplingProp(series)
+            if sampling_props._freq_window is not None and sampling_props._freq_window > 0:
+                window_size = int(sampling_props._freq_window)
+            else:
+                window_size = int(active_window)
+            ssa_obj = SSADecomposition(series, window_size)
+            ssa_obj._noisy_series = False
         if current_step == 2 and not bool(analysis_complete):
             pass
         else:
             current_step += 1
     elif button_id == 'prev-btn' and current_step > 1:
         current_step -= 1
+        if current_step == 1 and source_series is not None:
+            series = source_series.copy()
+            window_size = int(SamplingProp(series)._freq_window or 0)
+            ssa_obj = None
 
     show = {'display': 'block'}
     hide = {'display': 'none'}
@@ -191,9 +210,11 @@ def navigate_steps(
 
 def parse_upload(contents: str | None, filename: str) -> None:
     """Parse uploaded content and store the validated series in module state."""
-    global series
+    global series, source_series, current_analysis_mode
 
     series = parse_uploaded_series(contents=contents, filename=filename, max_file_lines=MAX_FILE_LINES)
+    source_series = series.copy() if series is not None else None
+    current_analysis_mode = "full_series"
 
 
 def store_uploaded_file(
@@ -202,7 +223,7 @@ def store_uploaded_file(
     clear_clicks: int | None,
 ) -> tuple[dict[str, str] | None, Any | None, bool, None, None, int]:
     """Persist uploaded file metadata and initialize decomposition prerequisites."""
-    global series, window_size, ssa_obj
+    global series, source_series, current_analysis_mode, window_size, ssa_obj
     ctx = dash.callback_context
     if not ctx.triggered:
         raise dash.exceptions.PreventUpdate
@@ -210,12 +231,16 @@ def store_uploaded_file(
     trigger_id = ctx.triggered[0]['prop_id'].split('.')[0]
     if trigger_id == 'clear-upload-btn':
         series = None
+        source_series = None
+        current_analysis_mode = "full_series"
         window_size = 0
         ssa_obj = None
         return None, None, False, None, None, 0
 
     if contents is None or filename is None:
         series = None
+        source_series = None
+        current_analysis_mode = "full_series"
         window_size = 0
         ssa_obj = None
         return None, None, False, None, None, 0
@@ -238,6 +263,8 @@ def store_uploaded_file(
         }, None, False, dash.no_update, dash.no_update, 0
     except ValueError as e:
         series = None
+        source_series = None
+        current_analysis_mode = "full_series"
         window_size = 0
         ssa_obj = None
         return None, dbc.Alert(str(e), color="danger", className="mt-2"), False, dash.no_update, dash.no_update, 0
@@ -265,37 +292,63 @@ def update_summary_table(
         show_kde = bool(kde_toggle and 'show' in kde_toggle)
         bin_count = int(hist_bin_count) if hist_bin_count and int(hist_bin_count) > 0 else None
 
+        active_boundaries: list[tuple[int, int]] = []
         segment_series = series
         acf_segment_label = None
         pacf_segment_label = None
-        if selected_segment_value is not None:
+        full_scope = selected_segment_value is None or is_full_series_selection(
+            selected_segment_value
+        )
+        if not full_scope:
+            segment_count = max(
+                1,
+                min(
+                    5,
+                    len(series)
+                    // max(
+                        1,
+                        resolve_minimum_segment_points(
+                            cadence=infer_cadence_from_series(series)
+                        ),
+                    ),
+                ),
+            )
+            active_boundaries = compute_segment_boundaries(
+                len(series), segment_count
+            )
             if isinstance(selected_segment_value, str):
                 try:
-                    selected_segment_value = int(selected_segment_value)
+                    selected_index = int(selected_segment_value)
                 except (TypeError, ValueError):
-                    selected_segment_value = None
-            if selected_segment_value is not None:
-                segment_count = max(1, min(5, len(series) // max(1, resolve_minimum_segment_points(cadence=infer_cadence_from_series(series)))))
-                boundaries = compute_segment_boundaries(len(series), segment_count)
-                selected_index = coerce_segment_index(selected_segment_value, fallback=max(0, len(boundaries) - 1))
-                selected_index = min(max(selected_index, 0), len(boundaries) - 1 if boundaries else 0)
-                adjusted_segment, adjustment = _resolve_segment_adjustment(series, boundaries, selected_index)
-                if adjustment.get("is_adjusted") and selected_index == len(boundaries) - 1:
-                    start, end = adjusted_segment
-                    acf_segment_label = f"Segment {selected_index + 1} (adjusted)"
-                    pacf_segment_label = f"Segment {selected_index + 1} (adjusted)"
-                else:
-                    start, end = boundaries[selected_index]
-                    acf_segment_label = f"Segment {selected_index + 1}"
-                    pacf_segment_label = f"Segment {selected_index + 1}"
-                segment_series = series.iloc[start:end]
+                    selected_index = max(0, len(active_boundaries) - 1)
+            else:
+                selected_index = int(selected_segment_value)
+            selected_index = min(
+                max(selected_index, 0),
+                len(active_boundaries) - 1 if active_boundaries else 0,
+            )
+            adjusted_segment, adjustment = _resolve_segment_adjustment(
+                series, active_boundaries, selected_index
+            )
+            if adjustment.get("is_adjusted") and selected_index == len(active_boundaries) - 1:
+                start, end = adjusted_segment
+                acf_segment_label = f"Segment {selected_index + 1} (adjusted)"
+            else:
+                start, end = active_boundaries[selected_index]
+                acf_segment_label = f"Segment {selected_index + 1}"
+            pacf_segment_label = acf_segment_label
+            segment_series = series.iloc[start:end]
 
         sampling_props = SamplingProp(series)
         window_size = sampling_props._freq_window if sampling_props._freq_window is not None else 0
         ssa_obj = None
         kde_fig = create_kde_plot(series, show_kde=show_kde, bin_count=bin_count)
         box_fig = create_box_plot(series)
-        scatter_fig = create_scatter_plot(series)
+        scatter_fig = create_scatter_plot(
+            series,
+            show_segmentation=not full_scope,
+            segment_boundaries=active_boundaries,
+        )
         acf_fig = create_acf_plot(segment_series, lags=40, segment_label=acf_segment_label)
         pacf_fig = create_pacf_plot(segment_series, lags=40, segment_label=pacf_segment_label)
         
@@ -605,6 +658,21 @@ def update_process_gate_message(
     """Show Step-1 stop guidance for the currently selected analysis segment."""
     if uploaded_file is None or series is None or len(series) == 0:
         return None
+    if is_full_series_selection(selected_segment_value):
+        full_window = min(
+            int(SamplingProp(series)._freq_window or window_size or 2),
+            len(series) // 2,
+        )
+        assessment = SSADecomposition(series, full_window).get_process_analysis(
+            scope="full_series"
+        )
+        suitability = assessment.decomposition_suitability
+        if suitability.status == "unsuitable":
+            return _process_stop_message(
+                assessment.process_classification.label,
+                suitability.reason,
+            )
+        return None
 
     required_points = resolve_minimum_segment_points(
         cadence=infer_cadence_from_series(series)
@@ -734,7 +802,11 @@ def update_ssa_plots(
         k = min(top_k, eigenvalues.size)
         top_k_ratio = (float(np.sum(eigenvalues[:k])) / total_var) if total_var > 0 else 0.0
         process_getter = getattr(ssa_obj, "get_process_analysis", None)
-        process_analysis = process_getter() if callable(process_getter) else None
+        process_analysis = (
+            process_getter(scope=current_analysis_mode)
+            if callable(process_getter)
+            else None
+        )
         process_class = (
             process_analysis.process_classification.label
             if process_analysis is not None
@@ -872,7 +944,7 @@ def validate_components(
             else None
         )
         if callable(process_getter):
-            process_result = process_getter()
+            process_result = process_getter(scope=current_analysis_mode)
             if process_result.decomposition_suitability.status == "unsuitable":
                 return (
                     _process_stop_message(
@@ -1035,10 +1107,11 @@ def populate_observation_text(
 
     try:
         active_ssa = ssa_obj if ssa_obj is not None else SSADecomposition(series, window_size)
+        effective_window = int(getattr(active_ssa, "_window", window_size))
         summary = SSAResultSummary(
             ssa_obj=active_ssa,
             series=series,
-            window_size=window_size,
+            window_size=effective_window,
         )
         return summary.build_observation_text()
     except Exception:
@@ -1058,7 +1131,7 @@ def build_ui_evidence_record(
     segment_selection: dict[str, object] | None = None,
 ) -> dict[str, Any]:
     """Build the same canonical evidence payload exposed by the notebook API."""
-    global series, window_size, ssa_obj
+    global series, current_analysis_mode, window_size, ssa_obj
     analyst_note = (observations or "").strip() or None
     if (
         uploaded_file is None
@@ -1074,7 +1147,7 @@ def build_ui_evidence_record(
             analyst_note=analyst_note,
         )
 
-    full_series = series
+    full_series = source_series if source_series is not None else series
     if uploaded_file and uploaded_file.get("contents"):
         try:
             full_series = parse_uploaded_series(
@@ -1095,41 +1168,70 @@ def build_ui_evidence_record(
                 },
             )
 
-    boundaries = _evidence_regime_boundaries(full_series)
-    selected_index = int(
-        (segment_selection or {}).get("segment_index", len(boundaries) - 1)
+    selected_mode = (
+        str(segment_selection["analysis_mode"])
+        if isinstance(segment_selection, dict)
+        and segment_selection.get("analysis_mode")
+        else (
+            "active_regime"
+            if series is not None and len(series) < len(full_series)
+            else "full_series"
+        )
     )
-    selected_index = min(max(selected_index, 0), len(boundaries) - 1)
-    raw_selected = boundaries[selected_index]
-    adjustment = _resolve_segment_adjustment(
-        full_series,
-        boundaries,
-        selected_index,
-    )[1]
-    selected_bounds = (
-        tuple(adjustment["selected_segment"])
-        if adjustment.get("is_adjusted") and selected_index == len(boundaries) - 1
-        else raw_selected
-    )
-    active_series = full_series.iloc[selected_bounds[0] : selected_bounds[1]]
+
+    if selected_mode == "full_series":
+        boundaries = [(0, len(full_series))]
+        selected_index = 0
+        raw_selected = (0, len(full_series))
+        adjustment: dict[str, Any] = {}
+        selected_bounds = raw_selected
+        active_series = full_series
+    else:
+        boundaries = _evidence_regime_boundaries(full_series)
+        selected_index = int(
+            (segment_selection or {}).get("segment_index", len(boundaries) - 1)
+        )
+        selected_index = min(max(selected_index, 0), len(boundaries) - 1)
+        raw_selected = boundaries[selected_index]
+        adjustment = _resolve_segment_adjustment(
+            full_series,
+            boundaries,
+            selected_index,
+        )[1]
+        selected_bounds = (
+            tuple(adjustment["selected_segment"])
+            if adjustment.get("is_adjusted") and selected_index == len(boundaries) - 1
+            else raw_selected
+        )
+        active_locations = full_series.index.get_indexer(series.index)
+        if np.all(active_locations >= 0) and len(active_locations):
+            selected_bounds = (
+                int(active_locations.min()),
+                int(active_locations.max()) + 1,
+            )
+        active_series = series.copy()
     active_window = min(
         int(SamplingProp(active_series)._freq_window or window_size or 2),
-        len(active_series) // 2,
+        max(2, len(active_series) // 2),
+        max(2, len(active_series) - 2),
     )
     active_ssa = ssa_obj
-    if (
-        active_ssa is None
-        or len(getattr(active_ssa, "_series", [])) != len(active_series)
-        or int(getattr(active_ssa, "_window", active_window)) != int(window_size)
-    ):
-        active_ssa = SSADecomposition(active_series, int(window_size))
+    existing_ssa_series = getattr(active_ssa, "_series", None)
+    existing_ssa_matches = (
+        active_ssa is not None
+        and isinstance(existing_ssa_series, pd.Series)
+        and existing_ssa_series.equals(active_series)
+    )
+    if not existing_ssa_matches:
+        active_ssa = SSADecomposition(active_series, active_window)
     full_window = min(
-        int(SamplingProp(full_series)._freq_window or window_size or 2),
-        len(full_series) // 2,
+        int(SamplingProp(full_series)._freq_window or 2),
+        max(2, len(full_series) // 2),
+        max(2, len(full_series) - 2),
     )
     full_ssa = SSADecomposition(full_series, full_window)
     active_assessment = active_ssa.get_process_analysis(
-        scope="active_regime"
+        scope=selected_mode
     ).to_dict()
     full_assessment = full_ssa.get_process_analysis(scope="full_series").to_dict()
     grouping = getattr(active_ssa, "_recon", None)
@@ -1138,9 +1240,13 @@ def build_ui_evidence_record(
         active_series,
         int(getattr(active_ssa, "_window", active_window)),
     ).build_observation_text()
-    advisor_model = select_pelt_model(
-        full_series.to_numpy(dtype=float),
-        component_type="trend",
+    advisor_model = (
+        select_pelt_model(
+            full_series.to_numpy(dtype=float),
+            component_type="trend",
+        )
+        if selected_mode == "active_regime"
+        else None
     )
 
     return build_evidence_record(
@@ -1148,7 +1254,11 @@ def build_ui_evidence_record(
         full_series=full_series,
         process_assessment={
             "full_series": full_assessment,
-            "active_regime": active_assessment,
+            "active_regime": (
+                active_assessment
+                if selected_mode == "active_regime"
+                else full_assessment
+            ),
         },
         ssa_object=active_ssa,
         grouping=grouping,
@@ -1156,8 +1266,12 @@ def build_ui_evidence_record(
         selected_boundaries=selected_bounds,
         segment_adjustment=adjustment,
         advisor_model=advisor_model,
-        selected_model="l2",
-        model_selection_source="automatic",
+        selected_model="l2" if selected_mode == "active_regime" else None,
+        model_selection_source=(
+            "automatic"
+            if selected_mode == "active_regime"
+            else "not_applicable_full_series"
+        ),
         entry_point="dash",
         dataset_name=active_series.name,
         data_source="uploaded_file",
@@ -1169,6 +1283,10 @@ def build_ui_evidence_record(
         )
         if segment_selection is not None
         else None,
+        selected_analysis_scope=selected_mode,
+        window_history=[
+            int(getattr(active_ssa, "_window", active_window))
+        ],
     )
 
 
@@ -1215,8 +1333,11 @@ def update_segment_advice(
     n_clicks: int | None,
     series_value: pd.Series | None,
     selected_model: str | None,
+    selected_scope: int | str | None = None,
 ) -> str:
     """Recommend the PELT cost model and return the advice text."""
+    if is_full_series_selection(selected_scope):
+        return "Full-series mode selected. Change-point detection is bypassed."
     if series_value is None or len(series_value) == 0:
         return "Upload a series to generate segmentation advice."
 
@@ -1314,15 +1435,26 @@ def compute_segment_boundaries(total_points: int, segment_count: int) -> list[tu
 def sync_segment_dropdown(
     uploaded_file: dict[str, str] | None,
     selected_segment_value: int | str | None,
-) -> tuple[list[dict[str, str | int]], int | None, str | None]:
+    detection_enabled: bool = True,
+) -> tuple[list[dict[str, str | int]], int | str | None, str | None]:
     """Populate the selector with actual analysis segments and preserve the user's selected segment."""
     active = series if series is not None and len(series) > 0 else None
     if active is None:
         return [], None, "Upload a series to segment."
+    if not detection_enabled or selected_segment_value is None:
+        return [
+            {"label": "Full series (no change-point segmentation)", "value": "full"},
+            {
+                "label": "Detect change points and select an active regime",
+                "value": "detect-active-regime",
+            },
+        ], "full", "Full-series mode bypasses change-point detection."
 
     num_points = len(active)
     if num_points <= 1:
-        return [{"label": "segment-1", "value": 0}], 0, "Only one segment is available."
+        return [
+            {"label": "Full series (no change-point segmentation)", "value": "full"},
+        ], "full", "Only one observation is available."
 
     min_points = resolve_minimum_segment_points(cadence=infer_cadence_from_series(active))
     segment_count = max(1, min(5, num_points // max(1, min_points)))
@@ -1333,21 +1465,23 @@ def sync_segment_dropdown(
         if adjustment.get("is_adjusted"):
             display_boundaries[-1] = tuple(adjusted_segment)
 
-    options: list[dict[str, str | int]] = []
+    options: list[dict[str, str | int]] = [
+        {"label": "Full series (no change-point segmentation)", "value": "full"}
+    ]
     for idx, (start, end) in enumerate(display_boundaries):
         if idx == len(display_boundaries) - 1:
             adjustment = _resolve_segment_adjustment(active, boundaries, idx)[1]
             if adjustment.get("is_adjusted"):
-                options.append({"label": f"segment-{idx + 1} (adjusted: {start}:{end})", "value": idx})
+                options.append({"label": f"Active regime {idx + 1} (adjusted: {start}:{end})", "value": idx})
                 continue
-        options.append({"label": f"segment-{idx + 1} ({start}:{end})", "value": idx})
+        options.append({"label": f"Active regime {idx + 1} ({start}:{end})", "value": idx})
 
-    default_value = len(options) - 1
-    if selected_segment_value is None:
+    default_value = len(boundaries) - 1
+    if selected_segment_value is None or selected_segment_value == "detect-active-regime":
         selected_value = default_value
     else:
         selected_value = coerce_segment_index(selected_segment_value, fallback=default_value)
-        selected_value = min(max(selected_value, 0), len(options) - 1)
+        selected_value = min(max(int(selected_value), 0), len(boundaries) - 1)
 
     warning_detail = ""
     if selected_value == default_value:
@@ -1355,10 +1489,44 @@ def sync_segment_dropdown(
     return options, selected_value, warning_detail or None
 
 
+def sync_segment_detection_mode(
+    uploaded_file: dict[str, str] | None,
+    selected_segment_value: int | str | None,
+) -> bool:
+    """Enable regime options only after the analyst requests change-point detection."""
+    ctx = dash.callback_context
+    trigger_id = ctx.triggered[0]["prop_id"].split(".")[0] if ctx.triggered else None
+    if trigger_id == "uploaded-file-store":
+        return False
+    if selected_segment_value == "detect-active-regime":
+        return True
+    return not is_full_series_selection(selected_segment_value) and (
+        selected_segment_value is not None
+    )
+
+
 def build_segment_view_figure(view_mode: str | None = "selected", selected_segment_value: int | str | None = None) -> go.Figure:
     """Render the selected analysis segment; the full series is shown separately on the scatter plot."""
     if series is None or len(series) == 0:
         return empty_figure("Upload a series to inspect a segment")
+    if view_mode == "full" or is_full_series_selection(selected_segment_value):
+        data = source_series if source_series is not None else series
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=data.index,
+            y=data.to_numpy(dtype=float),
+            mode="lines",
+            line={"color": "#4c78a8", "width": 2},
+            hovertemplate="%{x}<br>Value: %{y}<extra></extra>",
+        ))
+        fig.update_layout(
+            title="Full-series analysis target (change-point detection bypassed)",
+            xaxis_title="Time",
+            yaxis_title="Value",
+            template="plotly_white",
+            margin={"l": 45, "r": 20, "t": 40, "b": 30},
+        )
+        return fig
 
     segment_count = max(1, min(5, len(series) // max(1, resolve_minimum_segment_points(cadence=infer_cadence_from_series(series)))))
     boundaries = compute_segment_boundaries(len(series), segment_count)
@@ -1409,6 +1577,15 @@ def coerce_segment_index(value: int | str | None, fallback: int = 0) -> int:
         return fallback
 
 
+def is_full_series_selection(value: int | str | None) -> bool:
+    """Return whether the analysis-scope selector targets the full series."""
+    return (
+        isinstance(value, str)
+        and value.strip().lower()
+        in {"full", "whole", "whole-series", "full-series"}
+    )
+
+
 def describe_segment_adjustment(active_series: pd.Series, boundaries: list[tuple[int, int]], selected_segment_value: int | str | None) -> tuple[str, tuple[int, int], dict[str, Any]]:
     """Describe the effective final-segment adjustment and return the adjusted working segment."""
     if active_series is None or len(active_series) == 0:
@@ -1451,7 +1628,7 @@ def update_segment_view_plot(
         uploaded_file = None
     elif view_mode is None:
         view_mode = "selected"
-    if isinstance(selected_segment_value, str) and selected_segment_value.lower() in {"full", "whole", "whole-series", "full-series"}:
+    if is_full_series_selection(selected_segment_value):
         view_mode = "full"
     return build_segment_view_figure(view_mode=view_mode, selected_segment_value=selected_segment_value)
 
@@ -1464,6 +1641,8 @@ def evaluate_segment_warning(
     """Check whether the selected analysis segment should prompt a short-tail warning and adjustment."""
     active = series if series is not None and len(series) > 0 else None
     if active is None:
+        return False, ""
+    if is_full_series_selection(selected_segment_idx):
         return False, ""
 
     cadence = infer_cadence_from_series(active)
@@ -1720,19 +1899,41 @@ def register_callbacks(dash_app: dash.Dash) -> None:
     )(update_summary_table)
 
     dash_app.callback(
+        Output('segment-detection-store', 'data'),
+        [Input('uploaded-file-store', 'data'),
+         Input('selected-segment-dropdown', 'value')],
+        prevent_initial_call=True,
+    )(sync_segment_detection_mode)
+
+    dash_app.callback(
         [Output('selected-segment-dropdown', 'options'),
          Output('selected-segment-dropdown', 'value'),
          Output('segment-warning-detail', 'children')],
         [Input('uploaded-file-store', 'data'),
-         Input('selected-segment-dropdown', 'value')],
-    )(sync_segment_dropdown)
+         Input('segment-detection-store', 'data')],
+        State('selected-segment-dropdown', 'value'),
+    )(lambda uploaded_file, detection_enabled, selected_value: sync_segment_dropdown(
+        uploaded_file, selected_value, bool(detection_enabled)
+    ))
 
     dash_app.callback(
         Output('segment-advisor-output', 'children'),
         [Input('segment-advisor-btn', 'n_clicks'),
          Input('uploaded-file-store', 'data'),
-         Input('segment-model-dropdown', 'value')],
-    )(lambda n_clicks, uploaded_file, selected_model: update_segment_advice(n_clicks, series, selected_model))
+         Input('segment-model-dropdown', 'value'),
+         Input('selected-segment-dropdown', 'value')],
+    )(lambda n_clicks, uploaded_file, selected_model, selected_scope: update_segment_advice(
+        n_clicks, series, selected_model, selected_scope
+    ))
+
+    dash_app.callback(
+        [Output('segment-model-dropdown', 'disabled'),
+         Output('segment-advisor-btn', 'disabled')],
+        Input('selected-segment-dropdown', 'value'),
+    )(lambda selected_scope: (
+        is_full_series_selection(selected_scope),
+        is_full_series_selection(selected_scope),
+    ))
 
     dash_app.callback(
         Output('segment-view-plot', 'figure'),
@@ -1747,7 +1948,14 @@ def register_callbacks(dash_app: dash.Dash) -> None:
          Input('segment-warning-cancel-btn', 'n_clicks')],
         [State('selected-segment-dropdown', 'value'),
          State('segment-warning-modal', 'is_open')],
-    )(lambda n_clicks, continue_clicks, cancel_clicks, selected_segment_value, is_open: bool(is_open) or (selected_segment_value is not None and bool(n_clicks)))
+    )(lambda n_clicks, continue_clicks, cancel_clicks, selected_segment_value, is_open: (
+        bool(is_open)
+        or (
+            selected_segment_value is not None
+            and not is_full_series_selection(selected_segment_value)
+            and bool(n_clicks)
+        )
+    ))
 
     dash_app.callback(
         [Output('segment-selection-store', 'data'),
@@ -1758,8 +1966,23 @@ def register_callbacks(dash_app: dash.Dash) -> None:
          State('segment-selection-store', 'data')],
         prevent_initial_call=True,
     )(lambda continue_clicks, cancel_clicks, selected_segment_value, current_store: (
-        {"segment_index": coerce_segment_index(selected_segment_value), "accepted": True}, False
-    ) if continue_clicks else ({"segment_index": coerce_segment_index(current_store.get("segment_index") if isinstance(current_store, dict) else None), "accepted": False}, False))
+        {
+            "analysis_mode": (
+                "full_series"
+                if is_full_series_selection(selected_segment_value)
+                else "active_regime"
+            ),
+            "segment_index": (
+                None
+                if is_full_series_selection(selected_segment_value)
+                else coerce_segment_index(selected_segment_value)
+            ),
+            "accepted": True,
+        }, False
+    ) if continue_clicks else (
+        current_store if isinstance(current_store, dict) else None,
+        False,
+    ))
 
     dash_app.callback(
         [Output('ssa-window-slider', 'marks'),

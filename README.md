@@ -99,7 +99,7 @@ recommended actions for each process classification.
 - [Decomposition process specification](documents/decomposition_process_spec.md)
   describes the sequential suitability gates and the point at which `tseda` stops
   or proceeds to deterministic SSA.
-- [Window selection](window_selection_algorithm.md) describes cadence-based SSA
+- [Window selection](documents/window_selection_algorithm.md) describes cadence-based SSA
   window initialization, candidate periods, and refinement.
 - [Seasonality decomposition](documents/seasonality_decomposition.md) describes
   how paired SSA modes, period evidence, cycle support, and independent spectral
@@ -152,6 +152,25 @@ result = api.save_evidence_record("analysis_kb.rdf", record=record)
 print(result["run_id"])
 ```
 
+The notebook API also supports an explicit analysis scope. Full-series mode is
+the default and processes the original series as one target without running
+change-point segmentation:
+
+```python
+full_api = NotebookThreeStepAPI(series, analysis_mode="full_series")
+
+regime_api = NotebookThreeStepAPI(
+    series,
+    analysis_mode="active_regime",  # analyzes the final PELT-detected regime
+)
+regime_api.set_analysis_mode("full_series")  # switch without reloading data
+```
+
+The Dash **Analysis scope** selector exposes the same choice. Selecting **Full
+series** bypasses PELT, disables regime-only controls, and sends the complete
+series through the decomposition workflow. The active-regime options retain the
+existing short-tail adjustment and warning behavior.
+
 For a stochastic-persistence result, `tseda` stops deterministic SSA exploration.
 This guardrail matters because visual smoothing of a pure random walk can create
 pareidolia: apparent trends or cycles that are not deterministic structure. The
@@ -202,15 +221,15 @@ read together, not as competing measures of the same task.
 
 ## More information
 
-- [about_tseda.md](about_tseda.md) — fuller product overview and narrative explanation
+- [about_tseda.md](documents/about_tseda.md) — fuller product overview and narrative explanation
 - [documents/decomposition_process_spec.md](documents/decomposition_process_spec.md) — sequential process and suitability specification
 - [documents/process_classification_reference.md](documents/process_classification_reference.md) — first-output category reference and recommended actions
-- [window_selection_algorithm.md](window_selection_algorithm.md) — SSA window initialization and refinement
+- [window_selection_algorithm.md](documents/window_selection_algorithm.md) — SSA window initialization and refinement
 - [documents/seasonality_decomposition.md](documents/seasonality_decomposition.md) — periodic-pair verification and seasonal reconstruction
 - [documents/coffee_example.md](documents/coffee_example.md) — worked coffee-prices example showing the segment-first workflow, preliminary diagnostics, and final-segment adjustment
 - [documents/car_sales_example.md](documents/car_sales_example.md) — monthly trend-plus-seasonality example with a verified 12-month cycle and an underpowered final regime
 - [documents/biomass_power_gen_example.md](documents/biomass_power_gen_example.md) — renewable generation example highlighting non-seasonal trend-driven change
 - [documents/PRODUCT.md](documents/PRODUCT.md) — product and user-value context
 - [documents/ARCHITECTURE.md](documents/ARCHITECTURE.md) — system architecture
-- [docs/tutorial.md](docs/tutorial.md) — guided walkthroughs
-- [docs/user_guide.md](docs/user_guide.md) — detailed usage guidance
+- [docs/tutorial.md](documents/docs/tutorial.md) — guided walkthroughs
+- [docs/user_guide.md](documents/docs/user_guide.md) — detailed usage guidance

@@ -390,12 +390,12 @@ def test_update_ssa_plots_preserves_suggestions_after_apply_grouping(monkeypatch
 def test_segment_selection_advice_and_default_segment_are_configured():
     ui.series = pd.Series(np.linspace(0, 10, 200))
 
-    options, selected, warning = ui.sync_segment_dropdown(None, "l2")
+    options, selected, warning = ui.sync_segment_dropdown(None, "l2", True)
     advice = ui.update_segment_advice(1, ui.series, "l2")
 
-    assert all(option["value"] != "full" for option in options)
+    assert options[0]["value"] == "full"
     assert len(options) >= 2
-    assert selected == len(options) - 1
+    assert selected == len(options) - 2
     assert "Advisor recommendation" in advice
     assert warning is not None
     assert "minimum stable window" in warning.lower()
@@ -404,12 +404,12 @@ def test_segment_selection_advice_and_default_segment_are_configured():
 def test_segment_view_plot_uses_selected_segment_and_scatter_plot_keeps_full_series():
     ui.series = pd.Series(np.linspace(0, 10, 120))
 
-    options, selected, warning = ui.sync_segment_dropdown(None, "l2")
-    scatter_fig = ui.create_scatter_plot(ui.series)
+    options, selected, warning = ui.sync_segment_dropdown(None, "l2", True)
+    scatter_fig = ui.create_scatter_plot(ui.series, show_segmentation=True)
     selected_fig = ui.build_segment_view_figure("selected", 0)
 
-    assert all(option["value"] != "full" for option in options)
-    assert selected == len(options) - 1
+    assert options[0]["value"] == "full"
+    assert selected == len(options) - 2
     assert warning is not None
     assert "minimum stable window" in warning.lower()
     assert len(scatter_fig.data) >= 3
@@ -422,12 +422,31 @@ def test_segment_view_plot_uses_selected_segment_and_scatter_plot_keeps_full_ser
 def test_sync_segment_dropdown_preserves_user_selection():
     ui.series = pd.Series(np.linspace(0, 10, 2000))
 
-    options, selected, warning = ui.sync_segment_dropdown(None, 2)
+    options, selected, warning = ui.sync_segment_dropdown(None, 2, True)
 
     assert warning is None
     assert selected == 2
-    assert options[2]["value"] == 2
-    assert options[2]["label"].startswith("segment-3")
+    assert next(option for option in options if option["value"] == 2)["label"].startswith(
+        "Active regime 3"
+    )
+
+
+def test_segment_detection_mode_preserves_active_regime_selection(monkeypatch):
+    ui.series = pd.Series(np.linspace(0, 10, 2000))
+
+    monkeypatch.setattr(
+        ui.dash,
+        "callback_context",
+        type("Ctx", (), {"triggered": [{"prop_id": "selected-segment-dropdown.value"}]})(),
+    )
+
+    assert ui.sync_segment_detection_mode(None, "detect-active-regime") is True
+    assert ui.sync_segment_detection_mode(None, 1) is True
+    assert ui.sync_segment_detection_mode(None, "full") is False
+
+    options, selected, _ = ui.sync_segment_dropdown(None, 1, True)
+    assert selected == 1
+    assert any(option["value"] == 1 for option in options)
 
 
 def test_summary_table_uses_selected_segment_for_acf_and_pacf_titles():
@@ -451,6 +470,37 @@ def test_summary_table_uses_selected_segment_for_acf_and_pacf_titles():
     assert "Segment 1" in pacf_fig.layout.title.text
     assert len(acf_fig.data[0].y) <= len(ui.series)
     assert len(pacf_fig.data[0].y) <= len(ui.series)
+
+
+def test_summary_plots_use_full_series_without_change_points(monkeypatch):
+    ui.series = pd.Series(
+        np.linspace(0, 10, 120),
+        index=pd.date_range("2021-01-01", periods=120, freq="D"),
+    )
+    monkeypatch.setattr(
+        ui,
+        "compute_segment_boundaries",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("full-series plots must not run segmentation")
+        ),
+    )
+
+    summary = ui.update_summary_table(
+        uploaded_file={"contents": "stub", "filename": "stub.csv"},
+        kde_toggle=["show"],
+        hist_bin_count=0,
+        selected_segment_value="full",
+    )
+
+    scatter_fig = summary[3].figure
+    acf_fig = summary[4].figure
+    pacf_fig = summary[5].figure
+
+    assert len(scatter_fig.data) == 2
+    assert len(scatter_fig.data[0].x) == len(ui.series)
+    assert "Full-series scope" in scatter_fig.layout.title.text
+    assert "Active regime" not in acf_fig.layout.title.text
+    assert "Active regime" not in pacf_fig.layout.title.text
 
 
 def test_summary_table_uses_adjusted_final_segment_for_pacf_and_acf(monkeypatch):
@@ -477,16 +527,177 @@ def test_sync_segment_dropdown_caps_detected_pelt_boundaries_to_ui_limit():
     ui.series = pd.Series(np.r_[np.zeros(80), np.ones(80)])
 
     boundaries = ui.compute_segment_boundaries(len(ui.series), 5)
-    options, selected, warning = ui.sync_segment_dropdown(None, None)
+    options, selected, warning = ui.sync_segment_dropdown(
+        None, "detect-active-regime", True
+    )
 
     assert warning is not None
     assert "minimum stable window" in warning.lower()
     assert len(boundaries) <= 5
-    assert len(options) <= 5
-    assert len(options) == len(boundaries)
-    assert selected == len(options) - 1
-    assert options[0]["label"].startswith("segment-1")
+    assert len(options) <= 6
+    assert len(options) == len(boundaries) + 1
+    assert selected == len(options) - 2
+    assert options[0]["value"] == "full"
+    assert options[1]["label"].startswith("Active regime 1")
     assert "adjusted" in options[-1]["label"].lower()
+
+
+def test_full_series_is_default_and_suppresses_initial_segmentation(monkeypatch):
+    ui.series = pd.Series(
+        np.linspace(0, 10, 200),
+        index=pd.date_range("2024-01-01", periods=200, freq="D"),
+    )
+    monkeypatch.setattr(
+        ui,
+        "compute_segment_boundaries",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("default full-series selection must not run PELT")
+        ),
+    )
+
+    options, selected, warning = ui.sync_segment_dropdown(None, None, False)
+
+    assert selected == "full"
+    assert options[0]["value"] == "full"
+    assert any(option["value"] == "detect-active-regime" for option in options)
+    assert "bypasses" in warning.lower()
+
+
+def test_full_series_scope_bypasses_segmentation_and_uses_entire_series(monkeypatch):
+    ui.series = pd.Series(
+        np.linspace(0, 10, 200),
+        index=pd.date_range("2024-01-01", periods=200, freq="D"),
+    )
+    ui.source_series = ui.series.copy()
+
+    monkeypatch.setattr(
+        ui,
+        "compute_segment_boundaries",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("full-series preview must not segment")
+        ),
+    )
+
+    full_fig = ui.build_segment_view_figure("full", "full")
+    warning, detail = ui.evaluate_segment_warning(None, "full", None)
+
+    assert len(full_fig.data[0].x) == len(ui.series)
+    assert "bypassed" in full_fig.layout.title.text.lower()
+    assert warning is False
+    assert detail == ""
+
+
+def test_navigation_processes_complete_series_when_full_scope_is_selected(monkeypatch):
+    full = pd.Series(
+        np.linspace(0, 10, 120),
+        index=pd.date_range("2024-01-01", periods=120, freq="D"),
+    )
+    ui.series = full.copy()
+    ui.source_series = full.copy()
+    ui.window_size = 7
+
+    class _Suitability:
+        status = "suitable"
+
+    class _ProcessAssessment:
+        decomposition_suitability = _Suitability()
+
+    class _SSA:
+        def __init__(self, series, window):
+            assert series.equals(full)
+            self._series = series.copy()
+
+        def get_process_analysis(self, scope):
+            assert scope == "full_series"
+            return _ProcessAssessment()
+
+    monkeypatch.setattr(ui, "SSADecomposition", _SSA)
+    monkeypatch.setattr(
+        ui,
+        "compute_segment_boundaries",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("full-series navigation must not segment")
+        ),
+    )
+    monkeypatch.setattr(
+        ui.dash,
+        "callback_context",
+        type("Ctx", (), {"triggered": [{"prop_id": "next-btn.n_clicks"}]})(),
+    )
+
+    result = ui.navigate_steps(
+        next_clicks=1,
+        prev_clicks=0,
+        analysis_complete=False,
+        current_step=1,
+        selected_segment_value="full",
+    )
+
+    assert ui.current_analysis_mode == "full_series"
+    assert ui.series.equals(full)
+    assert ui.ssa_obj._series.equals(full)
+    assert result[3] == 2
+
+
+def test_navigation_rebuilds_ssa_session_for_selected_active_regime(monkeypatch):
+    full = pd.Series(
+        np.concatenate([np.zeros(80), np.ones(80)]),
+        index=pd.date_range("2024-01-01", periods=160, freq="D"),
+    )
+    ui.series = full.copy()
+    ui.source_series = full.copy()
+    ui.window_size = 7
+    stale_ssa = object()
+    ui.ssa_obj = stale_ssa
+
+    class _Suitability:
+        status = "suitable"
+
+    class _Assessment:
+        decomposition_suitability = _Suitability()
+
+    class _SSA:
+        def __init__(self, active_series, window):
+            self._series = active_series.copy()
+            self._window = window
+
+        def get_process_analysis(self, scope):
+            assert scope == "active_regime"
+            return _Assessment()
+
+    monkeypatch.setattr(ui, "SSADecomposition", _SSA)
+    monkeypatch.setattr(
+        ui,
+        "compute_segment_boundaries",
+        lambda total_points, segment_count: [(0, 80), (80, 160)],
+    )
+    monkeypatch.setattr(
+        ui,
+        "_resolve_segment_adjustment",
+        lambda active, boundaries, selected: (
+            boundaries[selected],
+            {"is_adjusted": False},
+        ),
+    )
+    monkeypatch.setattr(
+        ui.dash,
+        "callback_context",
+        type("Ctx", (), {"triggered": [{"prop_id": "next-btn.n_clicks"}]})(),
+    )
+
+    result = ui.navigate_steps(
+        next_clicks=1,
+        prev_clicks=0,
+        analysis_complete=False,
+        current_step=1,
+        selected_segment_value=1,
+    )
+
+    assert result[3] == 2
+    assert ui.series.equals(full.iloc[80:160])
+    assert ui.ssa_obj is not stale_ssa
+    assert ui.ssa_obj._series.equals(full.iloc[80:160])
+    assert ui.current_analysis_mode == "active_regime"
 
 
 def test_window_selection_helper_returns_candidate_window_for_variance_and_spectral_methods():

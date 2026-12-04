@@ -59,6 +59,20 @@ def test_set_reconstruction_resets_cached_series():
     assert ssa.get_reconstructed_series("noise") is not None
 
 
+def test_noise_only_reconstruction_supports_raw_change_point_analysis():
+    series = build_series()
+    ssa = SSADecomposition(series, window=12)
+    ssa.set_reconstruction({"Noise": list(range(12))})
+
+    reconstruction = ssa.signal_reconstruction_plot()
+    change_points = ssa.change_point_plot()
+
+    assert [trace.name for trace in reconstruction.data] == ["Raw Signal"]
+    assert len(change_points.data) == 1
+    assert change_points.data[0].name == "Raw Signal (noise-only grouping)"
+    assert isinstance(ssa.get_change_points()["trend"], list)
+
+
 def test_seasonality_check_heuristic_detects_near_equal_leading_eigenvalues():
     series = build_series()
     ssa = SSADecomposition(series, window=12)

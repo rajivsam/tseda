@@ -6,8 +6,8 @@ build:
     python: "3.12"
 
 sphinx:
-  configuration: docs/source/conf.py
+  configuration: documents/docs/source/conf.py
 
 python:
   install:
-    - requirements: docs/requirements.txt
+    - requirements: documents/docs/requirements.txt

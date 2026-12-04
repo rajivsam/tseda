@@ -111,5 +111,5 @@ After seasonal reconstruction, `tseda` reports:
 
 Window selection is not itself proof of seasonality. It provides valid SSA
 embeddings in which periodic pairs can be tested. See
-[`../window_selection_algorithm.md`](../window_selection_algorithm.md) for the
+[`window_selection_algorithm.md`](window_selection_algorithm.md) for the
 window-selection method.

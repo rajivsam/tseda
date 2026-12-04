@@ -26,7 +26,7 @@ Thank you for contributing to `tseda`! This guide describes the expectations and
 
 ## Documentation
 
-- Update `README.md`, `docs/`, or `documents/` when behavior changes.
+- Update `README.md` or the relevant file under `documents/` when behavior changes.
 - Create clear examples for new APIs.
 - Prefer short, actionable documentation over long prose.
 
@@ -38,4 +38,4 @@ Thank you for contributing to `tseda`! This guide describes the expectations and
 
 ## Design feedback
 
-If you think a design decision needs discussion, open an issue first or add a design note to `DESIGN_HISTORY.md`.
+If you think a design decision needs discussion, open an issue first or add a design note to [`DESIGN_HISTORY.md`](DESIGN_HISTORY.md).

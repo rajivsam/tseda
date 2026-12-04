@@ -47,7 +47,7 @@ and cadence-specific periodic verification.
 - A short or contradictory result is `indeterminate`, not a forced pass/fail.
 
 **Canonical specification:**
-`documents/process_aware_ssa_design.md`.
+[`process_aware_ssa_design.md`](process_aware_ssa_design.md).
 
 **Implementation status:** Design review approved on 25 November 2026. Runtime
 implementation, acceptance tests, and user-visible artifact updates are the next

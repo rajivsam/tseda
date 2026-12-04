@@ -106,6 +106,10 @@ def build_initial_assessment_layout() -> html.Div:
                 dbc.CardHeader(html.H5("Segmentation and analysis segment", className="mb-0")),
                 dbc.CardBody([
                     html.Div([
+                        html.P(
+                            "Choose full-series analysis to bypass change-point detection, "
+                            "or choose a detected regime to analyze only that active segment."
+                        ),
                         dbc.Label("PELT model", html_for="segment-model-dropdown"),
                         dcc.Dropdown(
                             id="segment-model-dropdown",
@@ -115,7 +119,7 @@ def build_initial_assessment_layout() -> html.Div:
                         ),
                         dbc.Button("Advisor", id="segment-advisor-btn", color="info", className="mt-3"),
                         html.Div(id="segment-advisor-output", className="mt-3 text-muted"),
-                        dbc.Label("Selected segment", html_for="selected-segment-dropdown", className="mt-3"),
+                        dbc.Label("Analysis scope", html_for="selected-segment-dropdown", className="mt-3"),
                         dcc.Dropdown(id="selected-segment-dropdown", options=[], value=None, clearable=False),
                         html.Div(className="mt-3", children=[
                             dcc.Graph(id="segment-view-plot", config={"displayModeBar": False}, style={"height": "260px"}),
@@ -205,6 +209,7 @@ def build_main_layout(assessment_layout: html.Div, decomposition_layout: html.Di
         dcc.Store(id="dw-valid-store", data=False),
         dcc.Store(id="uploaded-file-store", storage_type="memory", data=None),
         dcc.Store(id="segment-selection-store", storage_type="memory", data=None),
+        dcc.Store(id="segment-detection-store", storage_type="memory", data=False),
         dcc.Store(id="segment-warning-state", storage_type="memory", data={"open": False, "detail": ""}),
         dcc.Store(id="kb-save-dir-store", storage_type="memory", data=None),
         dcc.Store(id="kb-save-filename-store", storage_type="memory", data=None),

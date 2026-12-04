@@ -153,17 +153,17 @@ In short, this stage is not just a final check; it is a record of analytical jud
 
 `tseda` has been evaluated on a range of real-world and benchmark datasets to confirm that the decomposition workflow remains useful outside of a single synthetic example. The tested series show a broad spread in explained variance and noise: some datasets, such as coffee prices, have a clear signal and a strong decomposition, while others are more weakly structured and are dominated by residual variation. This is exactly the behavior we would expect from a method designed to separate meaningful structure from noise, and it is a useful validation that the analysis is sensitive to the underlying signal rather than forcing a fixed decomposition onto every dataset.
 
-The Durbin-Watson values for the evaluated datasets remain in the healthy range of approximately 1.5 to 2.5, which supports the view that the residuals are not strongly autocorrelated and that the overall model fit remains stable. To see the full test setup, running instructions, and the complete benchmark summary table, refer to [documents/test_datasets_report.md](documents/test_datasets_report.md). This document provides the detailed record of the test suite and the results used to assess the method across the benchmark set.
+The Durbin-Watson values for the evaluated datasets remain in the healthy range of approximately 1.5 to 2.5, which supports the view that the residuals are not strongly autocorrelated and that the overall model fit remains stable. To see the full test setup, running instructions, and the complete benchmark summary table, refer to [test_datasets_report.md](test_datasets_report.md). This document provides the detailed record of the test suite and the results used to assess the method across the benchmark set.
 
 ## Is there an example showing how to do this?
 
-Yes. A worked example of the full workflow is available in [documents/coffee_example.md](documents/coffee_example.md). It walks through the coffee-prices series from data loading and preliminary diagnostics, through segmentation and final-segment adjustment, to SSA decomposition, validation, and operational interpretation.
+Yes. A worked example of the full workflow is available in [coffee_example.md](coffee_example.md). It walks through the coffee-prices series from data loading and preliminary diagnostics, through segmentation and final-segment adjustment, to SSA decomposition, validation, and operational interpretation.
 
-A complementary example is [documents/car_sales_example.md](documents/car_sales_example.md). It focuses on a monthly car sales series that displays clear cyclical movement without a fixed seasonal rhythm, which makes it a useful case for understanding trend-cycle behavior and how `tseda` validates the decomposition when the signal is not dominated by a regular seasonal component.
+A complementary example is [car_sales_example.md](car_sales_example.md). It focuses on a monthly car sales series that displays clear cyclical movement without a fixed seasonal rhythm, which makes it a useful case for understanding trend-cycle behavior and how `tseda` validates the decomposition when the signal is not dominated by a regular seasonal component.
 
-A further example is [documents/biomass_power_gen_example.md](documents/biomass_power_gen_example.md). It examines biomass power generation from the European electricity dataset and shows how a signal can be dominated by evolving trend behavior rather than stable seasonality. This is a useful case for analysts working with renewable-generation data, where structural change and regime shifts can be more informative than a recurring seasonal cycle.
+A further example is [biomass_power_gen_example.md](biomass_power_gen_example.md). It examines biomass power generation from the European electricity dataset and shows how a signal can be dominated by evolving trend behavior rather than stable seasonality. This is a useful case for analysts working with renewable-generation data, where structural change and regime shifts can be more informative than a recurring seasonal cycle.
 
-The [white-noise example](documents/white_noise_example.md) illustrates one
+The [white-noise example](white_noise_example.md) illustrates one
 complementary stop case: a diffuse spectrum is unsuitable for deterministic SSA.
 Random-walk-like stochastic persistence is a distinct stop case even when the
 spectrum is highly concentrated. Visual smoothing can create pareidolia—apparent

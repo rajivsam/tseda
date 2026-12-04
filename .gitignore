@@ -15,8 +15,8 @@ dist/
 *.egg-info/
 .eggs/
 pip-wheel-metadata/
-docs/_build/
-docs/source/api/*.rst
+documents/docs/_build/
+documents/docs/source/api/*.rst
 
 # Test and coverage artifacts
 .pytest_cache/

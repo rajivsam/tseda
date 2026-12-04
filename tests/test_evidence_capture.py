@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from tseda.data_writers.kmds_writer import KMDSDataWriter, save_evidence_record
+from tseda.decomposition.ssa_decomposition import SSADecomposition
 from tseda.dataloader.kmds_data_loader import KMDSDataLoader
 from tseda.evidence_capture import (
     EvidenceRecordValidationError,
@@ -337,7 +338,7 @@ def test_automatic_and_analyst_configuration_sources_are_distinct():
         and item["source"] == "analyst"
         for item in overrides
     )
-    assert record["segmentation"]["model_selection_source"] == "automatic"
+    assert record["segmentation"]["model_selection_source"] == "not_applicable_full_series"
 
 
 def test_dash_and_notebook_capture_same_analysis_payload(monkeypatch):
@@ -385,3 +386,40 @@ def test_dash_and_notebook_capture_same_analysis_payload(monkeypatch):
         "configuration",
     ):
         assert ui_record[field] == notebook_record[field]
+
+
+def test_ui_evidence_capture_reuses_completed_ssa_when_global_window_is_stale(monkeypatch):
+        active = _series(8).rename("value")
+        full = pd.concat(
+            [_series(4).rename("before"), active.rename("before")],
+            ignore_index=False,
+        )
+        full.index = pd.date_range("2024-01-01", periods=len(full), freq="D")
+        active.index = full.index[-len(active):]
+
+        csv_payload = full.rename("value").rename_axis("timestamp").reset_index().to_csv(
+            index=False
+        )
+        uploaded_file = {
+            "filename": "short-regime.csv",
+            "contents": (
+                "data:text/csv;base64,"
+                + base64.b64encode(csv_payload.encode("utf-8")).decode("ascii")
+            ),
+        }
+
+        completed_ssa = SSADecomposition(active, 4)
+        completed_ssa.set_reconstruction({"Noise": [0, 1, 2, 3]})
+        monkeypatch.setattr(ui, "source_series", full)
+        monkeypatch.setattr(ui, "series", active)
+        monkeypatch.setattr(ui, "window_size", 12)
+        monkeypatch.setattr(ui, "ssa_obj", completed_ssa)
+
+        record = ui.build_ui_evidence_record(
+            uploaded_file=uploaded_file,
+            segment_selection={"analysis_mode": "active_regime", "segment_index": 1},
+        )
+
+        assert record["decomposition"]["window"] == 4
+        assert record["decomposition"]["window_selection_history"] == [4]
+        assert record["decision"]["scope"] == "active_regime"

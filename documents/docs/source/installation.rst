@@ -27,8 +27,8 @@ Build docs locally
 
 .. code-block:: bash
 
-   pip install -r docs/requirements.txt
-   sphinx-build -b html docs/source docs/_build/html
+   pip install -r documents/docs/requirements.txt
+   sphinx-build -b html documents/docs/source documents/docs/_build/html
 
 Building and publishing
 -----------------------

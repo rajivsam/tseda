@@ -1602,7 +1602,7 @@ wheels = [
 
 [[package]]
 name = "tseda"
-version = "3.3"
+version = "3.7"
 source = { editable = "." }
 dependencies = [
     { name = "dash" },
