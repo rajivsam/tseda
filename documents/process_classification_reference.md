@@ -49,8 +49,9 @@ The labels can be understood as an ordered set of evidence questions:
    Classify it as `deterministic_trend`.
 4. **Is a cadence-appropriate period verified by a supported SSA pair and
    enough complete cycles?**
-   Classify it as `periodic`, or as `mixed` when independently verified
-   periodic behavior coexists with persistent or deterministic level behavior.
+   Classify it as `periodic`, or as `mixed` only when independently verified
+   periodic behavior, supported persistence, and the configured mixed-trend
+   requirement occur together.
 5. **Is the series stationary or finite-memory irregular without supported
    deterministic trend or periodicity?**
    Classify it as `stationary_irregular`.
@@ -166,7 +167,7 @@ the exact configuration keys and values are listed in the following section.
 | `stochastic_persistence` | The eigenspectrum is sufficiently concentrated, at least five of the six persistence indicators are supported, and no verified periodic component produces a `mixed` result. Indicators cover leading-mode concentration, power-law-like eigenvalue decay, smooth leading EOF behavior, low concentration after differencing, ADF-level/difference behavior, and KPSS evidence. |
 | `deterministic_trend` | Persistence does not provide a supported final interpretation; periodic alternatives are absent; and both level/trend ADF checks support stationarity around a deterministic trend at the configured significance level. This rule may replace an initial `indeterminate` or persistence label when the deterministic-trend evidence is decisive. |
 | `periodic` | At least one candidate survives the SSA-pair and periodic-reconstruction checks, while persistence is not supported strongly enough to require `mixed`. A periodic candidate needs sufficient complete cycles, a sufficiently similar eigenvalue pair, a reconstructed period within the permitted error band, and configured spectral strength. |
-| `mixed` | A verified periodic component and supported stochastic persistence are present in the same scope. |
+| `mixed` | A verified periodic component coexists with supported low-frequency persistence evidence in the same scope. The current implementation also requires strong linear-trend support before assigning this label to the combined case. This covers data containing both trend-like level movement and verified seasonality. Its subtype is `persistent_with_periodicity`; this is a process-level warning that the non-periodic level component still needs careful treatment, not a claim that the visible trend is stochastic. |
 | `stationary_irregular` | The concentration gate is passed, but no verified periodic component or supported persistence model is selected; the level ADF test supports stationarity at the configured significance level. |
 | `indeterminate` | No other rule provides a defensible classification—for example, because evidence is contradictory, diagnostics are unavailable, or periodic/local-regime evidence is insufficient. The suitability status also remains indeterminate rather than presenting a forced decomposition. |
 
@@ -190,17 +191,53 @@ standard scoring rule.
 | ADF level/difference behavior | The ADF test does not reject the unit-root null on the level series at the configured significance level, but rejects it on the first differences. |
 | KPSS evidence | The KPSS test rejects level stationarity at the configured significance level. Together with the ADF evidence, this supports nonstationary or near-nonstationary persistence in the level series. |
 
-## Classification table
+## Exhaustive emitted-output table
 
-| Category | What it means | Typical evidence | Suggested processing | Deterministic SSA status |
-|---|---|---|---|---|
-| `diffuse_noise` | The SSA eigenspectrum does not contain a sufficiently concentrated group of leading modes. | The leading five SSA eigenvalues explain less than 40% of total SSA spectrum mass. This is a broad-spectrum gate; it is not a claim that every observation is statistically independent. | Use a white-noise, IID, ARMA, distributional, count, anomaly, or domain-specific model. | **Stop.** Do not force Trend or Seasonality. |
-| `stochastic_persistence` | The level series behaves like a random walk, persistent AR process, or another stochastic trend. | Smooth concentrated level spectrum; high autocorrelation; diffuse first differences; unit-root/stationarity evidence; compatibility with persistence nulls. | Investigate random-walk, ARIMA/differenced, local-level/state-space, or persistent AR methods. Analyze innovations or residuals separately if later supplied as a new series. | **Stop for the level series.** Visual smoothing can create pareidolia and is not deterministic trend evidence. |
-| `deterministic_trend` | A finite low-frequency movement is better supported as deterministic trend than stochastic persistence. | Smooth but finite drift supported after persistence tests; no conflicting unit-root classification. | Model or reconstruct the deterministic trend, then inspect residuals for verified periodic or irregular structure. | **Proceed**, when identifiability and residual-tail requirements pass. |
-| `periodic` | One or more cadence-appropriate oscillatory SSA pairs are independently verified. | Sufficient cycles; near-equal eigenpair; reconstructed period in its accepted band; independent spectral support. | Proceed with the verified periodic component or components, treating trend and residual separately. | **Proceed** with complete verified pair(s); singleton seasonality is prohibited. |
-| `mixed` | Verified periodic structure coexists with deterministic trend and/or stochastic persistence. | A verified periodic pair plus deterministic or persistent low-frequency evidence. | Separate the verified periodic evidence from the appropriate deterministic or stochastic level treatment. | **Conditional proceed.** Only verified deterministic/periodic components enter decomposition. |
-| `stationary_irregular` | Finite-memory or irregular variation exists, but a stable deterministic trend or cadence period is not supported. | Weak or moderate concentration; limited persistence; finite autocorrelation; no verified periodic pair. | Consider stationary ARMA, regression, intervention, count, anomaly, or domain-specific behavior; inspect separately supported structure. | **Usually stop or remain diagnostic.** Do not force a trend or seasonality label. |
-| `indeterminate` | Available evidence cannot distinguish valid alternatives, or the scope lacks enough data or cycles. | Short active regime; gaps; contradictory stationarity tests; unstable window/period evidence; unavailable diagnostics. | Expand history, select another regime, collect more cycles, or provide an explicitly regularized series. Retain any supported full-series result separately. | **Do not proceed automatically.** Resolve the stated evidence gap first. |
+The following table enumerates every classification and suitability combination
+that the current `analyze_process` branch can emit. `None` means that the
+classification has no subtype. The suitability reason is shown as the machine
+readable value returned in `DecompositionSuitability.reason`.
+
+| Category | Subtype | Current operational interpretation and evidence | Retained component evidence | Suggested processing | Suitability status | Suitability reason |
+|---|---|---|---|---|---|---|
+| `diffuse_noise` | None | The configured leading SSA modes explain less than the minimum share. This gate runs first, so periodic and persistence evidence cannot override it. | No persistent or verified-periodic component record. | Use a white-noise, IID, ARMA, distributional, count, anomaly, or domain-specific model. Do not force Trend or Seasonality. | `unsuitable` | `diffuse_eigen_spectrum` |
+| `stochastic_persistence` | `unit_root_like` | Persistence is supported, no periodic component is present, and the level ADF test does not reject a unit root. | One persistent component; no verified-periodic component. | Investigate a random-walk, ARIMA/differenced, local-level, or state-space model. Do not reconstruct the level as deterministic Trend. | `unsuitable` | `stochastic_persistence_requires_stochastic_or_differenced_analysis` |
+| `stochastic_persistence` | `high_persistence_ar` | Persistence is supported, no periodic component is present, and the available evidence does not meet the `unit_root_like` criterion. This includes the supported stationary high-persistence path. | One persistent component; no verified-periodic component. | Investigate a persistent AR, differenced, or state-space model. Do not reconstruct the level as deterministic Trend. | `unsuitable` | `stochastic_persistence_requires_stochastic_or_differenced_analysis` |
+| `deterministic_trend` | None | Supported finite low-frequency movement remains after persistence alternatives; level and trend ADF tests both reject their nulls. A deterministic trend override requires the absence of verified periodic components. | No persistent or verified-periodic component record. | Reconstruct or model the deterministic trend, then inspect residuals for separately supported structure. | `suitable` | `process_evidence_supports_decomposition` |
+| `periodic` | None | At least one candidate passes periodic verification. This branch is selected whenever the full `mixed` conjunction is not satisfied, including periodic evidence with persistence supported but insufficient mixed-trend evidence. | One or more verified-periodic components; no persistent component record. | Proceed with complete verified periodic pair(s), treating the non-periodic level and residual separately. Singleton seasonality is prohibited. | `suitable` | `process_evidence_supports_decomposition` |
+| `mixed` | `persistent_with_periodicity` | Verified periodicity, supported persistence, and the configured mixed-trend $R^2$ threshold are all present. The subtype records persistence plus periodicity; it does not by itself determine that the visible trend is stochastic. | One persistent component and one or more verified-periodic components. | Separate the verified periodic pair from the non-periodic level treatment; use deterministic Trend only if independently justified, otherwise use a stochastic or differenced level model. | `suitable` | `process_evidence_supports_decomposition` |
+| `stationary_irregular` | None | The concentration gate is passed, no verified periodic component or supported persistence model is selected, and the level ADF test supports stationarity. | No persistent or verified-periodic component record. | Investigate finite-memory, ARMA, regression, intervention, count, anomaly, or domain-specific behavior before selecting reconstruction groups. | `suitable` | `process_evidence_supports_decomposition` |
+| `indeterminate` | None | The ordinary decision path cannot distinguish supported alternatives because evidence is contradictory, unavailable, or insufficient. | No persistent or verified-periodic component record. | Obtain more history or cycles, resolve regime or gap questions, or address the unavailable diagnostic. Do not proceed automatically. | `indeterminate` | `insufficient_or_contradictory_evidence` |
+| `indeterminate` | None | The input variance is at or below machine precision, so the series is constant and the usual diagnostics are unavailable. | No persistent or verified-periodic component record. | Provide meaningful non-constant input. Do not treat the constant result as evidence of periodicity, trend, persistence, or noise. | `indeterminate` | `constant_series` |
+
+The rows are precedence outcomes, not a Cartesian product of visual features.
+For example, the current classifier cannot emit `deterministic_trend` together
+with verified periodic evidence: the former requires no periodic component, while
+a verified component enters `periodic` or `mixed`. Likewise, a persistence
+classification does not acquire a periodic subtype; persistence plus verified
+periodicity follows the `periodic` or `mixed` branch.
+
+### Explicit trend-plus-seasonality case
+
+Consider a regular series with a clear low-frequency trend and a stable sine
+wave having enough complete cycles, for example
+\(x_t = 0.05t + 3\sin(2\pi t / 12)\). If the 12-observation oscillation passes
+all periodic-pair checks and the level evidence also supports persistence and
+strong trend-like movement, the process assessment reports `mixed` with subtype
+`persistent_with_periodicity`. The result also records the verified period and
+marks deterministic SSA decomposition as suitable.
+
+The `mixed` label should be read as a combination of independently supported
+structures, not as a failure to distinguish trend from seasonality. Downstream
+analysis should keep the verified periodic pair in `Seasonality` and evaluate
+the non-periodic low-frequency structure separately. If the level movement is
+better supported as deterministic, it may be reconstructed as `Trend`; if it
+is stochastic, apply an appropriate stochastic or differenced model instead of
+forcing a deterministic Trend group.
+
+If the seasonal candidate does not pass periodic verification, `mixed` is not
+reported. The remaining low-frequency evidence is classified on its own, and
+the unsupported visual repetition must not be labeled `Seasonality`.
 
 ## Where the rules are configured
 
