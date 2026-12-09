@@ -209,6 +209,9 @@ Classifier behavior is evaluated in two complementary studies:
 - [Synthetic process-identification studies](documents/synthetic_data_studies.md)
   — known DGPs profile `tseda`'s suitability and process-classification
   strengths, blind spots, and cases where secondary validation is advisable.
+  Stationary AR(1) controls now use a sufficient ADF lag order and are not
+  assigned deterministic `Trend` groups; corrected focused probes classify the
+  low-frequency structure primarily as `stochastic_persistence`.
 - [Cross-method validation](documents/comparison_validation_similar_methods.md)
   — accepted real-data reconstructions are compared with default STL/MSTL
   after those methods receive the known period, separating conditional

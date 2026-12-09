@@ -135,6 +135,11 @@ caused by stochastic persistence, so `tseda` separately examines:
 - ADF and KPSS stationarity evidence;
 - candidate periodic behavior.
 
+ADF level, trend, and differenced tests use a Schwert-style maximum lag with
+AIC lag selection. This sufficient-lag treatment prevents a short ADF default
+from letting persistent AR structure cross the deterministic-trend fallback;
+the trend R-squared and periodic evidence must still pass independently.
+
 For periodic behavior, `tseda` additionally uses the Fourier power spectrum.
 It detrends the series, identifies a frequency whose period has enough complete
 cycles, and measures the fraction of eligible Fourier power near that candidate.
@@ -188,7 +193,7 @@ standard scoring rule.
 | Power-law-like eigenvalue decay | The eigenvalue-decay slope is below \(-1.5\), close to the configured target of \(-2.0\), and the power-law fit has \(R^2 \ge 0.90\). |
 | Leading EOF smoothness | The leading eigenvector varies slowly, with mean absolute adjacent change no greater than 0.02. |
 | Concentration after differencing | First differences no longer retain the same dominant spectral concentration; the effective leading-mode concentration is at or below 0.55. |
-| ADF level/difference behavior | The ADF test does not reject the unit-root null on the level series at the configured significance level, but rejects it on the first differences. |
+| ADF level/difference behavior | The level ADF test is run with a Schwert-style sufficient maximum lag and AIC lag selection, and does not reject the unit-root null at the configured significance level. The difference ADF rejects the unit-root null on first differences. |
 | KPSS evidence | The KPSS test rejects level stationarity at the configured significance level. Together with the ADF evidence, this supports nonstationary or near-nonstationary persistence in the level series. |
 
 ## Exhaustive emitted-output table
