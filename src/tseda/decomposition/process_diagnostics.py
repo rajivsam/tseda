@@ -470,11 +470,19 @@ def _periodic_pair_evidence(
     return best
 
 
+def _sufficient_adf_maxlag(values: np.ndarray) -> int:
+    """Schwert-style maximum lag with enough history to test residual persistence."""
+    return int(round(12.0 * (values.size / 100.0) ** 0.25))
+
+
 def _safe_adf(values: np.ndarray, *, regression: str = "c") -> float | None:
     if values.size < 8:
         return None
     try:
-        return _as_finite_float(adfuller(values, regression=regression, autolag="AIC")[1])
+        maxlag = _sufficient_adf_maxlag(values)
+        return _as_finite_float(
+            adfuller(values, regression=regression, autolag="AIC", maxlag=maxlag)[1]
+        )
     except (ValueError, np.linalg.LinAlgError):
         return None
 

@@ -235,41 +235,39 @@ before summary generation.
 
 ## Results
 
-The tables below summarize the checked-in 6,000-cell baseline. Rates are
-weighted by replication count. RMSE is reported on the standardized component
-scale. DW and location-error results are conditional on the analyses for which
-those statistics are available.
+The tables below summarize the checked-in 6,000-cell baseline for signal-bearing
+cases. The AR(1) section reports the later corrected implementation, not the
+superseded baseline that contained the trend misclassification. RMSE is
+reported on the standardized component scale. DW and location-error results are
+conditional on the analyses for which those statistics are available.
 
 ### Stationary AR(1) persistence
 
 The AR(1) process has no deterministic trend or recurring cycle. Its
-\(\phi=0.8\) coefficient creates persistent, low-frequency stochastic structure
-that is easier to distinguish as the series becomes longer.
+\(\phi=0.8\) coefficient creates persistent, low-frequency stochastic structure.
+The sufficient-lag persistence check is intended to stop deterministic SSA
+decomposition rather than assign that structure a `Trend` group.
 
-| N | Suitable | `Trend` group | `Seasonality` group | Verified period |
+| N | Stochastic persistence | Periodic process | Deterministic trend | `Trend` group |
 |---:|---:|---:|---:|---:|
-| 60 | 55.0% | 50.0% | 14.5% | 14.5% |
-| 150 | 96.0% | 93.5% | 24.0% | 24.0% |
-| 400 | 99.0% | 99.0% | 28.5% | 29.5% |
+| 60 | 85.0% | 8.0% | 1.0% | 2.0% |
+| 150 | 91.0% | 7.0% | 2.0% | 2.0% |
+| 400 | 96.0% | 4.0% | 0.0% | 0.0% |
 
-Across the 600 AR(1) replications, 83.3% passed suitability, 80.8% received a
-`Trend` group, and 22.7% received a verified period.
+The corrected results are based on 100 replications per sample length. The
+\(N=60\) probe also classified 6.0% as stationary irregular; the 150- and
+400-observation probes had no stationary-irregular results.
 
-**Baseline interpretation.** The trend-like low-frequency structure was
-identified more reliably as series length increased: `Trend` assignment rose
-from 50.0% at \(N=60\) to 93.5% at \(N=150\) and 99.0% at \(N=400\). However,
-this structure is stochastic rather than a deterministic trend. The baseline
-accepted most of these series for decomposition and therefore mislabeled the
-persistence as `Trend`.
+**Artifact confirmation.** The high trend rates in the old run came from the
+checkpoint produced before sufficient ADF lag selection was implemented. They
+are not a result of the current `stochastic_persistence` assessment. The 150-
+observation regression that previously crossed the linear-trend fallback now
+reports `stochastic_persistence`, with level-ADF \(p=0.456230\) and
+trend-R-squared \(R^2=0.367447\).
 
-The false seasonal results also increased with sample length. Low-frequency
-noise produced smooth spectral peaks, and some of those peaks were interpreted
-as periodic components. The resulting false seasonality was 14.5%, 24.0%, and
-28.5% at \(N=60,150,400\).
-
-**Corrected behavior.** The current persistence check flags this low-frequency
-AR structure and stops deterministic SSA decomposition. This is a later change
-and is not represented by the baseline rates above.
+The exact focused regression is
+`test_sufficient_adf_lag_keeps_ar1_from_linear_trend_override`. A full batched
+rerun is still required for published population estimates.
 
 
 
@@ -405,7 +403,7 @@ principal marker should therefore be distinguished from the full marker set.
 
 | Ground truth | Suitability | Period verified | `Trend` group | `Seasonality` group | Main interpretation |
 |---|---:|---:|---:|---:|---|
-| Stationary AR(1) | 83.3% | 22.7% | 80.8% | 22.3% | Trend-like structure was detected in 80.8% of cases. Persistence and low-frequency noise can also create false periodic peaks, producing a false `Seasonality` result in 22.3% of cases. |
+| Stationary AR(1) | 4.0--15.0% in the 300-cell corrected probe | 4.0--8.0% in the 300-cell corrected probe | 0.0--2.0% in the 300-cell corrected probe | Not identified as a recurring seasonal process in the corrected probe | The corrected run classifies persistent low-frequency structure as stochastic persistence and does not assign a trend group. |
 | Stable trend + period 7 | 100.0% | 100.0% | 20.8% | 99.9% | Periodicity is clear. Separating the trend from the seasonal pair is less reliable. |
 | Terminal period 4 | 11.4% | 10.9% | 11.4% | 4.6% | This is an expected corner case: the full series lacks enough consistent evidence for a global seasonal claim. |
 | Trend + seasonality with variance shift | 99.9% | 99.9% | 19.2% | 91.6% | Periodicity and the main change point are detected well. Extra change points are common. |
@@ -424,10 +422,11 @@ Across the study:
 
 ## Status of the baseline and subsequent changes
 
-The 6,000-cell percentages above are the checked-in full-study baseline. They
-were used to identify failures and motivate stronger stochastic-persistence
-classification, AR(1)-null periodicity checks, final-window pair remapping, and
-trend/seasonality separation.
+The 6,000-cell percentages above are the checked-in full-study baseline for the
+signal-bearing cases. The old AR(1) trend and seasonality percentages came from
+a pre-correction checkpoint and are not included here. They motivated stronger
+stochastic-persistence classification, AR(1)-null periodicity checks,
+final-window pair remapping, and trend/seasonality separation.
 
 These implementation changes require a new immutable 6,000-cell batched rerun
 before the corrected rates can be reported as the final performance of the

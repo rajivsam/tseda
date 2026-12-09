@@ -71,6 +71,27 @@ def test_ar1_high_persistence_stops_before_grouping(sample_count, seed):
         api.suggest_grouping()
 
 
+def test_sufficient_adf_lag_keeps_ar1_from_linear_trend_override():
+    rng = np.random.default_rng(20261421)
+    innovations = rng.standard_normal(150)
+    values = np.empty(150)
+    values[0] = innovations[0] / np.sqrt(1.0 - 0.8**2)
+    for index in range(1, len(values)):
+        values[index] = 0.8 * values[index - 1] + innovations[index]
+
+    result = analyze_process(
+        pd.Series(
+            values,
+            index=pd.date_range("2024-01-01", periods=len(values), freq="D"),
+        ),
+        window=24,
+    )
+
+    assert result.process_classification.label == "stochastic_persistence"
+    assert result.evidence.adf_level_pvalue is not None
+    assert result.evidence.adf_level_pvalue > 0.05
+
+
 def test_rejected_ar1_period_records_persistence_null_reason():
     rng = np.random.default_rng(0)
     innovations = rng.standard_normal(150)
