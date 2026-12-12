@@ -1,4 +1,4 @@
-"""bump_version — increment the version string in pyproject.toml.
+"""bump_version \u2014 increment the version string in pyproject.toml.
 
 Usage
 -----
@@ -17,7 +17,9 @@ import sys
 from pathlib import Path
 
 _PYPROJECT = Path(__file__).parent.parent.parent / "pyproject.toml"
+_PACKAGE_INIT = Path(__file__).parent / "__init__.py"
 _VERSION_RE = re.compile(r'^(version\s*=\s*")(\d+)\.(\d+)\.(\d+)(")', re.MULTILINE)
+_PACKAGE_VERSION_RE = re.compile(r'^(__version__\s*=\s*")(\d+)\.(\d+)\.(\d+)(")', re.MULTILINE)
 
 
 def _bump(major: int, minor: int, patch: int, part: str) -> tuple[int, int, int]:
@@ -46,8 +48,17 @@ def main() -> None:
     new_version = f"{new_maj}.{new_min}.{new_pat}"
 
     new_text = _VERSION_RE.sub(rf'\g<1>{new_version}\5', text)
+    package_text = _PACKAGE_INIT.read_text(encoding="utf-8")
+    if not _PACKAGE_VERSION_RE.search(package_text):
+        print("error: could not find __version__ in tseda/__init__.py", file=sys.stderr)
+        sys.exit(1)
+    new_package_text = _PACKAGE_VERSION_RE.sub(
+        rf'\g<1>{new_version}\5',
+        package_text,
+    )
     _PYPROJECT.write_text(new_text, encoding="utf-8")
-    print(f"Bumped {part}: {old_version} → {new_version}")
+    _PACKAGE_INIT.write_text(new_package_text, encoding="utf-8")
+    print(f"Bumped {part}: {old_version} -> {new_version}")
 
 
 if __name__ == "__main__":

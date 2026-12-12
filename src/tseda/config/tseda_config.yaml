@@ -124,6 +124,10 @@ grouping_heuristic:
   min_trend_component_r_squared: 0.70
   min_series_trend_r_squared: 0.03
   min_trend_component_r_squared_with_series_trend: 0.35
+  # Verified periodic series may contain a smooth nonlinear local baseline.
+  # Retain the strict lag-one smoothness requirement, but permit a lower
+  # linear-fit score when process evidence already rules out persistence-only behavior.
+  min_trend_component_r_squared_with_periodicity: 0.05
 
 # ============================================================================
 # Section 4: Durbin-Watson Noise Quality Check

@@ -192,11 +192,33 @@ def test_hyndsight_finds_seven_day_period():
     assert any(abs(component.period - 7.0) <= 0.5 for component in result.periodic_components)
     assert any(component.window >= 7 for component in result.periodic_components)
     assert grouping_result.final_window == 7
-    assert grouping_result.grouping["Seasonality"] == [0, 1]
+    assert {0, 1}.issubset(grouping_result.grouping["Seasonality"])
     assert grouping_result.reason in {
         "dw_satisfied",
         "period_verified_dw_outside_target",
     }
+
+
+def test_nyc311_preserves_verified_periodic_harmonics():
+    series = load_series_from_csv("data/ticket_resolution_hourly_nyc311.csv")
+    api = NotebookThreeStepAPI(series, window=24, apply_window_refinement=False)
+
+    result = api.suggest_grouping_with_window_autotune()
+
+    periods = [component.period for component in api._ensure_ssa().get_process_analysis().periodic_components]
+    assert any(abs(period - 24.0) <= 0.5 for period in periods)
+    assert any(abs(period - 12.0) <= 0.5 for period in periods)
+    assert 0 in result.grouping["Trend"]
+    assert {1, 2, 3, 4}.issubset(result.grouping["Seasonality"])
+
+    ssa = api._ensure_ssa()
+    raw = ssa.get_reconstructed_series("raw_signal")
+    seasonal = ssa.get_reconstructed_series("seasonality")
+    assert raw is not None and seasonal is not None
+    total_sum_of_squares = np.sum((raw.to_numpy() - raw.mean()) ** 2)
+    residual_sum_of_squares = np.sum((raw.to_numpy() - seasonal.to_numpy()) ** 2)
+    seasonal_r_squared = 100.0 * (1.0 - residual_sum_of_squares / total_sum_of_squares)
+    assert seasonal_r_squared > 30.0
 
 
 @pytest.mark.parametrize("period", [4, 7])

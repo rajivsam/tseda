@@ -15,18 +15,22 @@ def test_bump_major_minor_patch():
     assert _bump(0, 0, 0, "major") == (1, 0, 0)
 
 
-def test_main_updates_pyproject_toml(tmp_path, monkeypatch, capsys):
+def test_main_updates_package_versions(tmp_path, monkeypatch, capsys):
     pyproject_path = tmp_path / "pyproject.toml"
+    package_init_path = tmp_path / "__init__.py"
     pyproject_path.write_text('version = "0.1.7"\n', encoding="utf-8")
+    package_init_path.write_text('__version__ = "0.1.7"\n', encoding="utf-8")
 
     monkeypatch.setattr("tseda.bump_version._PYPROJECT", pyproject_path)
+    monkeypatch.setattr("tseda.bump_version._PACKAGE_INIT", package_init_path)
     monkeypatch.setattr(sys, "argv", ["bump-version", "minor"])
 
     main()
 
     assert pyproject_path.read_text(encoding="utf-8").strip() == 'version = "0.2.0"'
+    assert package_init_path.read_text(encoding="utf-8").strip() == '__version__ = "0.2.0"'
     captured = capsys.readouterr()
-    assert "Bumped minor: 0.1.7 → 0.2.0" in captured.out
+    assert "Bumped minor: 0.1.7 -> 0.2.0" in captured.out
 
 
 def test_main_rejects_invalid_part(monkeypatch, capsys):

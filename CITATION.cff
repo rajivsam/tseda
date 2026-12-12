@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use tseda in published work, please cite it using this metadata."
+title: "tseda"
+type: software
+authors:
+  - family-names: "Sambasivan"
+    given-names: "Rajiv"
+version: "3.9.0"
+license: "MIT"
+repository-code: "https://github.com/rajivsam/tseda"
+url: "https://github.com/rajivsam/tseda"
+abstract: >-
+  A Python package for analyst-guided assessment, decomposition, diagnostics,
+  and evidence capture for regularly sampled time series.
+keywords:
+  - time series
+  - singular spectrum analysis
+  - diagnostics
+  - Python

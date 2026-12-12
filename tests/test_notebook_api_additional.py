@@ -53,7 +53,7 @@ def test_load_series_from_csv_and_example_dataset(tmp_path):
         notebook_api.load_series_from_csv(tmp_path / "missing.csv")
 
     example_key = next(iter(EXAMPLE_DATASETS))
-    example_series = notebook_api.load_example_series(example_key, workspace_root=Path.cwd())
+    example_series = notebook_api.load_example_series(example_key, workspace_root=tmp_path)
     assert isinstance(example_series, pd.Series)
     assert isinstance(example_series.index, pd.DatetimeIndex)
 

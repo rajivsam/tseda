@@ -6,7 +6,7 @@ from __future__ import annotations
 STOCHASTIC_PERSISTENCE_WARNING = (
     "Stochastic persistence is consistent with a random walk, persistent AR "
     "process, or another stochastic trend. For a pure random walk, visual "
-    "smoothing can create pareidolia—the tendency to see meaningful patterns "
+    "smoothing can create pareidolia\u2014the tendency to see meaningful patterns "
     "in random/stochastic variation. Do not interpret smooth SSA level modes as "
     "deterministic trend or seasonality. This tool is not the right exploration "
     "choice for the level process."

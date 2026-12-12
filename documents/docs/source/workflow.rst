@@ -52,7 +52,7 @@ The expected use case is regularly sampled data at intervals of five minutes or
 longer, with missing values handled before upload.
 
 Segment-first analysis and half-life fallback
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The app treats the selected segment as the primary local analytic target, while
 retaining the full series as a distinct evaluation scope. Slow structure such as

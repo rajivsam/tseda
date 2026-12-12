@@ -555,7 +555,7 @@ def update_window_selection_summary(
     recommended = choose_window_size_for_method(series, method_name, effective_window)
     if recommended <= 0:
         recommended = effective_window
-    return f"Current method: {method_labels.get(method_name, method_name)} — Suggested window: {recommended}"
+    return f"Current method: {method_labels.get(method_name, method_name)} \u2014 Suggested window: {recommended}"
 
 
 def configure_redo_slider(
@@ -767,7 +767,7 @@ def update_ssa_plots(
 
         # Refinement: if this is an initial (non-slider) window assignment and the
         # smallest eigenvalue still accounts for >= min_tail_spread of total variance, the
-        # spectrum is too flat — double the window and recompute until the invariant
+        # spectrum is too flat \u2014 double the window and recompute until the invariant
         # holds or the window would exceed half the series length.
         min_tail_spread = ConfigurationManager.get("window_refinement.min_tail_spread", 0.10)
         
@@ -1068,13 +1068,13 @@ def update_logging_rank_diagnostics(
         formulas = html.Div([
             html.P("AIC expressions used in the rank diagnostics (Gaussian residual approximation):"),
             html.Ul([
-                html.Li("AICₑₓₚ(r) = n log(max(ε, σ²_total (1 − EV(r)))) + 2r"),
-                html.Li("AICₙₒᵢₛₑ(r) = n log(max(ε, σ²_noise(r))) + 2r"),
-                html.Li("EV(r) = Σᵢ₌₁ʳ λᵢ / Σᵢ₌₁ᴸ λᵢ"),
-                html.Li("σ²_noise(r) = σ²_total (1 − EV(r))"),
+                html.Li("AIC\u2091\u2093\u209A(r) = n log(max(\u03B5, \u03C3\u00B2_total (1 \u2212 EV(r)))) + 2r"),
+                html.Li("AIC\u2099\u2092\u1D62\u209B\u2091(r) = n log(max(\u03B5, \u03C3\u00B2_noise(r))) + 2r"),
+                html.Li("EV(r) = \u03A3\u1D62\u208C\u2081\u02B3 \u03BB\u1D62 / \u03A3\u1D62\u208C\u2081\u1D38 \u03BB\u1D62"),
+                html.Li("\u03C3\u00B2_noise(r) = \u03C3\u00B2_total (1 \u2212 EV(r))"),
             ]),
             html.Small(
-                f"r = reconstruction rank, λᵢ = SSA eigenvalues, {formulas_dict['meta']}.",
+                f"r = reconstruction rank, \u03BB\u1D62 = SSA eigenvalues, {formulas_dict['meta']}.",
                 className='text-muted'
             )
         ])

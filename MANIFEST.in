@@ -1,0 +1,8 @@
+include LICENSE
+include README.md
+include CITATION.cff
+include CHANGELOG.md
+recursive-include src/tseda/config *.yaml
+recursive-include src/tseda/data *.csv
+recursive-include src/tseda/images *
+include src/tseda/AGENTS.md

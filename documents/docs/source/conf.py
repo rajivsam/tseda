@@ -22,7 +22,7 @@ copyright = "2026, tseda contributors"
 try:
     from tseda import __version__ as release
 except Exception:  # pragma: no cover - docs fallback
-    release = "0.1.6"
+    release = "3.9.0"
 
 version = release
 
@@ -78,6 +78,13 @@ def run_apidoc(app):
             *excluded_paths,
         ]
     )
+    for module_name in ("tseda", "tseda.notebook_api"):
+        module_file = output_dir / f"{module_name}.rst"
+        content = module_file.read_text(encoding="utf-8")
+        module_file.write_text(
+            content.replace("   :members:\n", "   :members:\n   :no-index:\n", 1),
+            encoding="utf-8",
+        )
 
 
 def setup(app):

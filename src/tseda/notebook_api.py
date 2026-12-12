@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+from importlib.resources import as_file, files
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -66,6 +67,11 @@ EXAMPLE_DATASETS: dict[str, str] = {
     "white_noise_data": "data/white_noise_data.csv",
     "uci_air_quality_hourly_co": "data/uci_air_quality_hourly_co.csv",
     "ticket_resolution_hourly_nyc311": "data/ticket_resolution_hourly_nyc311.csv",
+    "hyndman_arrivals_quarterly_japan": "data/hyndman_arrivals_quarterly_japan.csv",
+    "hyndman_goog_daily_close": "data/hyndman_goog_daily_close.csv",
+    "hyndman_hyndsight_daily_pageviews": "data/hyndman_hyndsight_daily_pageviews.csv",
+    "hyndman_sunspot_monthly_area": "data/hyndman_sunspot_monthly_area.csv",
+    "hyndman_usconsumption_quarterly_consumption": "data/hyndman_usconsumption_quarterly_consumption.csv",
 }
 
 
@@ -283,7 +289,11 @@ def _as_datetime_numeric_series(
     Raises:
         ValueError: If conversion fails or no numeric values remain.
     """
-    timestamp = pd.to_datetime(_get_column(frame, timestamp_col), errors="coerce")
+    timestamp = pd.to_datetime(
+        _get_column(frame, timestamp_col),
+        errors="coerce",
+        format="mixed",
+    )
     values = pd.to_numeric(_get_column(frame, value_col), errors="coerce")
     series = pd.Series(values.values, index=timestamp).dropna().sort_index()
 
@@ -359,9 +369,23 @@ def load_example_series(
         valid = ", ".join(list_example_datasets())
         raise KeyError(f"Unknown dataset '{dataset_name}'. Valid names: {valid}")
 
+    relative_path = Path(EXAMPLE_DATASETS[dataset_name])
     root = Path(workspace_root) if workspace_root is not None else Path.cwd()
-    csv_path = root / EXAMPLE_DATASETS[dataset_name]
-    return load_series_from_csv(csv_path, timestamp_col=timestamp_col, value_col=value_col)
+    csv_path = root / relative_path
+    if csv_path.exists():
+        return load_series_from_csv(
+            csv_path,
+            timestamp_col=timestamp_col,
+            value_col=value_col,
+        )
+
+    packaged_path = files("tseda").joinpath("data", relative_path.name)
+    with as_file(packaged_path) as resolved_path:
+        return load_series_from_csv(
+            resolved_path,
+            timestamp_col=timestamp_col,
+            value_col=value_col,
+        )
 
 
 def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
@@ -401,7 +425,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
 
     real_world_rows: list[dict[str, object]] = []
     for dataset_name, relative_path in real_world_dataset_paths:
-        series = load_series_from_csv(project_root / relative_path)
+        series = load_example_series(dataset_name, workspace_root=project_root)
         analysis_series = _resolve_ui_analysis_segment(series)
         api = NotebookThreeStepAPI(series)
         active_api = NotebookThreeStepAPI(analysis_series)
@@ -416,9 +440,9 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
                 f"{component.period:.2f}"
                 for component in full_process.periodic_components
             ),
-            "Trend": "—",
-            "Seasonality": "—",
-            "Persistence": "—",
+            "Trend": "\u2014",
+            "Seasonality": "\u2014",
+            "Persistence": "\u2014",
             "Variance Explained (%)": 0.0,
             "Noise Variance (%)": 0.0,
             "Durbin-Watson": "n/a",
@@ -455,9 +479,9 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         noise_variance = float(explained_variance.get("Noise", 0.0))
         durbin_watson = reconstructed.get("durbin_watson")
 
-        row["Trend"] = "✓" if _has_component(explained_variance, "Trend") else "—"
-        row["Seasonality"] = "✓" if _has_component(explained_variance, "Seasonality") else "—"
-        row["Persistence"] = "✓" if _has_component(explained_variance, "Persistence") else "—"
+        row["Trend"] = "\u2713" if _has_component(explained_variance, "Trend") else "\u2014"
+        row["Seasonality"] = "\u2713" if _has_component(explained_variance, "Seasonality") else "\u2014"
+        row["Persistence"] = "\u2713" if _has_component(explained_variance, "Persistence") else "\u2014"
         row["Variance Explained (%)"] = variance_explained
         row["Noise Variance (%)"] = noise_variance
         row["Durbin-Watson"] = float(durbin_watson) if durbin_watson is not None else "n/a"
@@ -471,7 +495,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
             first_time = variance_change_times[0]
             last_time = variance_change_times[-1]
             row["Variance Change-Points"] = (
-                f"{len(variance_change_times)} ({first_time} → {last_time})"
+                f"{len(variance_change_times)} ({first_time} \u2192 {last_time})"
                 if len(variance_change_times) > 1
                 else f"1 ({first_time})"
             )
@@ -534,7 +558,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
                 dataset=row["Dataset"],
                 full_process=row["Full Process"],
                 active_process=row["Active Process"],
-                periods=row["Full Periods"] or "—",
+                periods=row["Full Periods"] or "\u2014",
                 variance_changes=row["Variance Change-Points"],
                 trend=row["Trend"],
                 seasonality=row["Seasonality"],
@@ -568,7 +592,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         observed_periods = [
             float(value.strip())
             for value in str(row["Full Periods"]).split(",")
-            if value.strip() and value.strip() != "—"
+            if value.strip() and value.strip() != "\u2014"
         ]
         matched_period = None
         if expected_period is not None:
@@ -583,11 +607,11 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
             period_match = True
         class_match = produced_class == expected_class
         verdict = "Matches" if class_match and period_match else "Review"
-        expected_period_text = f"{float(expected_period):.2f}" if expected_period is not None else "—"
+        expected_period_text = f"{float(expected_period):.2f}" if expected_period is not None else "\u2014"
         produced_period_text = (
             f"{matched_period:.2f}"
             if matched_period is not None
-            else (", ".join(f"{period:.2f}" for period in observed_periods) if observed_periods else "—")
+            else (", ".join(f"{period:.2f}" for period in observed_periods) if observed_periods else "\u2014")
         )
         lines.append(
             f"| {dataset} | {expected_class} | {produced_class} | "
@@ -631,7 +655,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         or str(row["Full Suitability"]) in {"unsuitable", "indeterminate"}
         for row in real_world_rows
     ):
-        lines.append("| — | — | — | — | No indeterminate or unsuitable cases in this run. |")
+        lines.append("| \u2014 | \u2014 | \u2014 | \u2014 | No indeterminate or unsuitable cases in this run. |")
 
     output_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return output_file

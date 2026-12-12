@@ -173,19 +173,28 @@ class SamplingProp:
         eigenvalues in the eigen spectrum.  The table below lists the cadence-to-
         window mapping used as the *initial* assignment:
 
-        +-----------+--------+----------------------------------------------+
-        | Cadence   | Window | Rationale                                    |
-        +===========+========+==============================================+
-        | 5-59 min  | derived| One configurable diurnal cycle             |
-        +-----------+--------+----------------------------------------------+
-        | Hourly    | 24     | One diurnal (24-hour) cycle                  |
-        +-----------+--------+----------------------------------------------+
-        | Daily     | 5      | One business week (5 trading/working days)   |
-        +-----------+--------+----------------------------------------------+
-        | Weekly    | 4      | Approximately one calendar month (4 weeks)   |
-        +-----------+--------+----------------------------------------------+
-        | Monthly   | 12     | One full annual cycle (12 months)            |
-        +-----------+--------+----------------------------------------------+
+        .. list-table:: Cadence-to-window defaults
+           :header-rows: 1
+           :widths: 20 15 65
+
+           * - Cadence
+             - Window
+             - Rationale
+           * - 5-59 min
+             - derived
+             - One configurable diurnal cycle
+           * - Hourly
+             - 24
+             - One diurnal (24-hour) cycle
+           * - Daily
+             - 5
+             - One business week (5 trading/working days)
+           * - Weekly
+             - 4
+             - Approximately one calendar month (4 weeks)
+           * - Monthly
+             - 12
+             - One full annual cycle (12 months)
 
         **Required invariant after refinement**
 
@@ -194,8 +203,8 @@ class SamplingProp:
         explains strictly less than 10 % of total variance.  If it does not, the
         window is doubled and SSA is recomputed; this doubling is repeated until
         the invariant holds or the window would exceed half the series length.  The
-        invariant ensures that the eigen spectrum has meaningful spread — i.e. the
-        decomposition is not degenerate — and prevents the smallest component from
+        invariant ensures that the eigen spectrum has meaningful spread \u2014 i.e. the
+        decomposition is not degenerate \u2014 and prevents the smallest component from
         carrying too much signal that should have been separated into distinct
         eigenmodes.
 

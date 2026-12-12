@@ -37,25 +37,21 @@ Core capabilities
 - Observation logging: AIC-by-rank summaries, editable narrative reporting, and
 	validated knowledge-base save locations.
 
-Process flow diagrams
---------------------
+Process flow
+------------
 
-The repository includes a few compact schematic views of the tseda workflow for easy
-reference during analysis and review.
+The maintained workflow diagram is available alongside the package documentation.
+It shows the path from raw-series assessment through decomposition and report generation.
 
-.. figure:: ../diagrams/tseda_workflow.svg
+.. figure:: ../../../assets/images/tseda_workflow_walkthrough.png
    :align: center
    :width: 100%
 
-   End-to-end tseda workflow from raw series assessment through decomposition and
-   report generation.
+   End-to-end tseda workflow.
 
-.. figure:: ../diagrams/tseda_process_classification.svg
-   :align: center
-   :width: 100%
-
-   Decision-oriented process classification for deterministic structure, diffuse noise,
-   stochastic persistence, and periodic evidence.
+See the :doc:`workflow` guide and the repository's decomposition process specification
+for the decision rules governing deterministic structure, diffuse noise, stochastic
+persistence, and periodic evidence.
 
 Design philosophy
 -----------------

@@ -212,11 +212,20 @@ class SSADecomposition:
                     0.35,
                 )
             )
+        elif analysis.process_classification.label == "periodic":
+            trend_r_squared_threshold = float(
+                ConfigurationManager.get(
+                    "grouping_heuristic.min_trend_component_r_squared_with_periodicity",
+                    0.05,
+                )
+            )
         trend_candidates = list(range(self._window))
+        verified_seasonal_set = set(verified_seasonal)
         trend_indices = [
             index
             for index in trend_candidates
-            if self._is_low_frequency_trend_component(
+            if index not in verified_seasonal_set
+            and self._is_low_frequency_trend_component(
                 index,
                 trend_threshold,
                 trend_r_squared_threshold,
@@ -930,13 +939,13 @@ class SSADecomposition:
 
         PELT is applied to structural and residual diagnostics:
 
-        * **Trend shifts** — PELT on the z-score-normalised Trend component
+        * **Trend shifts** \u2014 PELT on the z-score-normalised Trend component
           (``l2`` cost, penalty ``log(n)``).  Rendered as vertical *dashed* lines.
-        * **Seasonal amplitude shifts** — PELT on the z-score-normalised
+        * **Seasonal amplitude shifts** \u2014 PELT on the z-score-normalised
           rolling-RMS envelope of the Seasonality component, with a rolling
           window equal to the SSA window size (``l2`` cost, penalty ``log(n)``).
           Rendered as vertical *dotted* lines.
-        * **Residual variance shifts** — PELT with a Gaussian cost on the
+        * **Residual variance shifts** \u2014 PELT with a Gaussian cost on the
           reconstructed noise component. Rendered as red long-dash-dot lines.
 
         The smoothed signal (trend + all non-noise components) is plotted as a
@@ -1065,7 +1074,7 @@ class SSADecomposition:
         def _ts_to_ms(idx: int) -> float:
             return float(pd.Timestamp(dates[idx]).timestamp() * 1000)
 
-        # Trend change points — dashed lines, blue palette
+        # Trend change points \u2014 dashed lines, blue palette
         trend_colors = px.colors.qualitative.Plotly
         for i, cp_idx in enumerate(trend_change_points):
             fig.add_vline(
@@ -1076,7 +1085,7 @@ class SSADecomposition:
                 annotation_position="top left" if i % 2 == 0 else "top right",
             )
 
-        # Seasonal amplitude change points — dotted lines, warm palette
+        # Seasonal amplitude change points \u2014 dotted lines, warm palette
         seasonal_colors = px.colors.qualitative.Pastel
         for i, cp_idx in enumerate(seasonal_change_points):
             fig.add_vline(
@@ -1087,7 +1096,7 @@ class SSADecomposition:
                 annotation_position="bottom left" if i % 2 == 0 else "bottom right",
             )
 
-        # Seasonal phase change points — dashdot lines, purple palette
+        # Seasonal phase change points \u2014 dashdot lines, purple palette
         phase_colors = px.colors.qualitative.Dark24
         for i, cp_idx in enumerate(phase_change_points):
             fig.add_vline(
@@ -1098,7 +1107,7 @@ class SSADecomposition:
                 annotation_position="bottom left" if i % 2 == 0 else "bottom right",
             )
 
-        # Residual variance change points — red long-dash-dot lines
+        # Residual variance change points \u2014 red long-dash-dot lines
         for i, cp_idx in enumerate(variance_change_points):
             fig.add_vline(
                 x=_ts_to_ms(cp_idx),
@@ -1121,13 +1130,13 @@ class SSADecomposition:
             f"Trend shifts (- -): {_fmt_dates(trend_change_points)}"
         )
         seasonal_summary = (
-            f"Seasonal amplitude shifts (···): {_fmt_dates(seasonal_change_points)}"
+            f"Seasonal amplitude shifts (\u00B7\u00B7\u00B7): {_fmt_dates(seasonal_change_points)}"
         )
         phase_summary = (
-            f"Seasonal phase shifts (-·-): {_fmt_dates(phase_change_points)}"
+            f"Seasonal phase shifts (-\u00B7-): {_fmt_dates(phase_change_points)}"
         )
         variance_summary = (
-            f"Residual variance shifts (-·- red): {_fmt_dates(variance_change_points)}"
+            f"Residual variance shifts (-\u00B7- red): {_fmt_dates(variance_change_points)}"
         )
 
         summaries = [trend_summary, seasonal_summary, phase_summary, variance_summary]
@@ -1162,7 +1171,7 @@ class SSADecomposition:
             group_name (str): The group name as used in set_reconstruction().
 
         Returns:
-            float: Explained variance percentage (0–100).
+            float: Explained variance percentage (0\u2013100).
         """
         if not hasattr(self, "_recon"):
             raise ValueError("Reconstruction map is not set. Call set_reconstruction() first.")
@@ -1180,7 +1189,7 @@ class SSADecomposition:
         (case-insensitive).
 
         Returns:
-            float: Explained variance percentage (0–100), or 0.0 if no trend
+            float: Explained variance percentage (0\u2013100), or 0.0 if no trend
             group is defined.
         """
         if not hasattr(self, "_recon"):
@@ -1198,7 +1207,7 @@ class SSADecomposition:
         (case-insensitive).
 
         Returns:
-            float: Explained variance percentage (0–100), or 0.0 if no
+            float: Explained variance percentage (0\u2013100), or 0.0 if no
             seasonality group is defined.
         """
         if not hasattr(self, "_recon"):
@@ -1216,7 +1225,7 @@ class SSADecomposition:
         (case-insensitive).
 
         Returns:
-            float: Explained variance percentage (0–100), or 0.0 if no noise
+            float: Explained variance percentage (0\u2013100), or 0.0 if no noise
             group is defined.
         """
         if not hasattr(self, "_recon"):

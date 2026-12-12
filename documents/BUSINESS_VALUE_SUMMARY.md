@@ -1,115 +1,106 @@
-# TSEDA — Business Value Summary
+# tseda: Business Value Summary
 
-## The Problem It Solves
+## The Problem It Addresses
 
-Before a data scientist or analyst can draw conclusions from a time series, they must first understand its structure: is there a trend? Is there seasonality, and at what period? Where do regime changes occur? Is the residual noise independent or autocorrelated? Answering these questions manually requires statistical knowledge, custom pandas or scipy scripts, iterative parameter tuning, and a working understanding of spectral methods like SSA. On a moderately complex dataset this process routinely consumes **1–3 days** before any insight is written down — and the work is rarely reproducible.
+Time-series analysis often begins with a repeated setup task: load and validate data, inspect its distribution and cadence, assess periodicity, choose decomposition parameters, run diagnostics, and record the result. Analysts can automate these steps with scripts, but the work is often split across notebooks and requires knowledge of SSA and its limitations.
 
-`tseda` compresses that work to **under an hour**.
+`tseda` provides a consistent first-pass workflow for that work. It is an exploratory tool, not an automatic forecasting system or a substitute for domain judgment.
 
----
+## What It Does
 
-## What the App Does for the Team
-
-| Manual task today | What the app does instead |
+| Manual task | `tseda` capability |
 |---|---|
-| Inspect value distribution, identify outliers | Automated KDE plot, box plot, and scatter view on upload |
-| Estimate seasonal period from raw data | Lomb-Scargle periodogram + ACF/PACF plots generated automatically |
-| Choose SSA window size | Heuristic assignment from sampling frequency (hourly → 24, daily → 5, weekly → 4, monthly → 12) with automatic refinement and UI override |
-| Run SSA, interpret eigenvalue spectrum | Eigenvalue distribution and eigenvector plots rendered; near-equal pair heuristic flags suspected seasonality |
-| Group components and reconstruct signal | Interactive grouping UI: user specifies Trend / Seasonality / Noise groups, reconstruction plots generated live |
-| Detect regime changes | PELT change-point detection run independently on the **Trend** component (mean-level shifts) and the **Seasonality amplitude envelope** (seasonal strength shifts); each plotted as a distinct marker style with a plain-language date summary below the chart |
-| Assess noise structure | Durbin-Watson test and noise KDE shown; correlated vs. independent noise conclusion stated explicitly |
-| Select model rank with principled criterion | AIC computed as a function of SSA rank; optimal rank identified automatically |
-| Write up analysis findings | Automatic text summary generated from decomposition results on the Observation Logging page |
-| Preserve findings for future reference | KMDS OWL knowledge-base integration captures observations in a structured, queryable ontology |
+| Inspect a new series | CSV loading, summary statistics, KDE, box plot, scatter view, ACF, and PACF |
+| Assess whether deterministic decomposition is defensible | Process classification and suitability checks, including explicit stop conditions for diffuse noise and stochastic persistence |
+| Choose an SSA window | Cadence-based defaults, configuration, automatic refinement, and manual override |
+| Assess periodicity | Lomb-Scargle analysis, spectral evidence, cycle support, and verified SSA eigenpairs |
+| Group and reconstruct SSA components | Suggested and manual Trend / Seasonality / Persistence / Noise groupings with reconstruction plots |
+| Detect structural changes | PELT diagnostics for trend and residual variance, plus seasonal-amplitude and phase checks where applicable |
+| Inspect residual behavior | Noise plots, Durbin-Watson diagnostics, and variance attribution |
+| Review model complexity | AIC-by-rank diagnostics as one input to model-rank review |
+| Record findings | Generated summaries, component exports, and versioned evidence records with optional KMDS persistence |
 
----
+## Where It Can Save Time
 
-## Where It Saves the Most Cycles
+The main benefit is reducing repeated setup rather than removing statistical analysis. A user can move from loading a series to an initial, reviewable decomposition through one UI or notebook workflow. The same configuration and core services are available in both interfaces.
 
-The deepest time sink in time series analysis is not running models — it is the manual loop of *load data → write plot code → interpret → adjust parameters → re-run*. `tseda` externalises that entire loop into a three-step guided UI. The SSA window heuristic alone eliminates a multi-hour parameter search on unfamiliar datasets.
+This can reduce time spent on:
 
-The **dual-detector change-point analysis** is particularly high value: the trend detector (PELT on the z-normalised Trend component) identifies permanent mean-level regime shifts, while the seasonal amplitude detector (PELT on the rolling-RMS envelope of the Seasonality component) identifies points where the seasonal pattern becomes structurally stronger or weaker. Noise is excluded from both detectors by design. The two sets of breakpoints are rendered as distinct marker styles — dashed vertical lines for trend shifts, dotted for seasonal amplitude shifts — with a plain-language date summary below the plot.
+- rewriting common exploratory plots;
+- choosing an initial SSA window for familiar cadences;
+- locating and checking candidate periodic components;
+- comparing reconstruction groups and residual diagnostics;
+- producing a basic written summary and structured evidence record.
 
-The **AIC rank selection** converts a subjective eigenvalue elbow-inspection task into an objective decision: the rank that minimises AIC over the signal component is the statistically defensible model size.
+Actual time saved will depend on data quality, the analyst's familiarity with the dataset, and how much validation the analysis requires. Complex or ambiguous series still need expert review.
 
----
+## Important Distinctions
 
-## Management Headline
+### Classification before decomposition
 
-> `tseda` moves time series structural analysis from a **2-day expert data science task** to a **guided, auditable, sub-hour workflow**. It reduces time-to-insight on new series from days to under an hour, lowers the risk of methodological errors (wrong window, noisy change points, incorrect noise assumption), and produces a structured, reproducible record of every analytical observation — all from a local Dash app with no data leaving the team.
+`tseda` first asks whether deterministic SSA is suitable. Diffuse noise and stochastic persistence are explicit stopping outcomes. For example, a smooth-looking random walk is not presented as deterministic trend or seasonality.
 
----
+### Segment-first analysis
 
-## Key Differentiators
+The selected regime can be analyzed independently while the full series remains available as context. This helps avoid mixing different operating regimes, although segmentation and regime selection remain assumptions that should be reviewed.
 
-| Feature | Benefit |
-|---|---|
-| **Three-step guided workflow** | Initial Assessment → SSA Decomposition → Observation Logging mirrors best-practice EDA sequence; no blank-canvas decision paralysis |
-| **Window heuristic + refinement** | Sampling-frequency default eliminates the most common SSA stumbling block; automatic eigenvalue-spread refinement handles edge cases without user intervention |
-| **Dual-detector change-point analysis** | Separate PELT runs on Trend (mean shifts) and Seasonality amplitude envelope (strength shifts); distinct visual markers and plain-language summary eliminate ambiguity |
-| **AIC model selection** | Rank choice is statistically grounded, not subjective |
-| **KMDS knowledge capture** | Findings are saved as structured OWL observations, searchable and shareable across projects |
-| **Configurable 2,000-sample limit** | Keeps UI responsive; prevents accidental loading of unmanageable series |
+### Periodic evidence is verified
 
----
+A near-equal SSA pair is not accepted as seasonality solely because the eigenvalues are similar. The current workflow also considers fitted period, cadence, cycle count, spectral strength, persistence-null evidence, and interactions with trend components.
 
-## Typical Workflow Impact
+### Attribution uses more than one scale
 
-**Before (2 days)**
-1. Load dataset, write pandas code to clean and index → 30 min
-2. Write and iterate plot code for distributions, ACF, PACF → 60 min
-3. Research and choose SSA window; run SSA, interpret eigenspectrum → 90 min
-4. Reconstruct components, visually assess trend/seasonality/noise split → 60 min
-5. Manually run PELT or other change-point method on raw series → 45 min
-6. Assess noise independence manually (Durbin-Watson or ad-hoc) → 30 min
-7. Write up observations in a document → 45 min
-Total: ~7 hours, manual, requires SSA expertise, no structured record
+`tseda` reports eigen-spectrum shares and observation-scale reconstruction diagnostics separately. These quantities answer different questions and should not be treated as interchangeable percentages.
 
-**After (under 1 hour)**
-1. Upload series to app, auto-profile displayed → 2 min
-2. Review KDE, box, scatter, ACF, PACF on Initial Assessment page → 5 min
-3. Accept or adjust heuristic window; inspect eigenvalue/eigenvector plots → 5 min
-4. Enter component groupings, review reconstruction and change-point plots → 10 min
-5. Review AIC rank selection, noise KDE, Durbin-Watson result → 5 min
-6. Read and save auto-generated observation summary to KMDS KB → 5 min
-Total: ~30 min, guided, reproducible, structured output
+## Typical Workflow
 
----
+1. Load and validate a regularly sampled numeric series.
+2. Review distributions, cadence, ACF/PACF, and periodic candidates.
+3. Review process classification and the proposed analysis scope.
+4. Accept or adjust an SSA window.
+5. Review suggested component groups and apply analyst-approved groupings.
+6. Inspect reconstruction quality, residual behavior, and change-point diagnostics.
+7. Generate a summary, export components, or build a versioned evidence record.
+8. Continue with deeper modeling when the exploratory evidence supports it.
 
-## Risk Reduction
+The workflow can make a first pass faster, but the final grouping, interpretation, and downstream use still belong to the analyst.
 
-- **Wrong SSA window**: Mitigated. Heuristic assignment based on sampling frequency is a principled starting point; UI slider allows expert override.
-- **Missed seasonality**: Mitigated. Near-equal eigenvalue heuristic flags suspected seasonal pairs before the user makes grouping decisions.
-- **Spurious change points on noisy data**: Eliminated. PELT runs on the SSA-denoised Trend and Seasonality components, not the raw series.
-- **Change points caused by seasonal oscillations**: Eliminated. The trend detector runs on the Trend component only; seasonal peaks and troughs cannot register as regime shifts.
-- **Missed seasonal amplitude changes**: Mitigated. A second PELT detector runs on the rolling-RMS envelope of the Seasonality component and flags points where the seasonal pattern becomes structurally stronger or weaker.
-- **Arbitrary model rank selection**: Eliminated. AIC curve over rank provides a principled, reproducible selection criterion.
-- **Lost analysis context**: Eliminated. KMDS OWL integration captures findings in a queryable, persistent knowledge base.
-- **Unreproducible EDA**: Significantly reduced. Three-step structured workflow enforces a consistent analysis path across analysts and datasets.
+## Useful Guardrails
 
----
+- **Stochastic persistence**: Deterministic decomposition stops, with guidance toward differenced or stochastic models.
+- **Insufficient history**: Short final regimes trigger explicit warnings and a documented look-back adjustment.
+- **Weak periodic evidence**: Candidate periods can be rejected or left indeterminate rather than forced into a seasonal label.
+- **Residual checks**: Durbin-Watson and variance diagnostics expose limitations in a proposed reconstruction.
+- **Visible assumptions**: Window selection, grouping, scope, configuration, and evidence provenance are retained in workflow metadata.
+- **Explicit persistence**: Building an analysis does not silently modify a KMDS knowledge base; saving is a separate action.
 
-## ROI Calculation (for a 5-person analytics team)
+These safeguards reduce specific failure modes. They do not guarantee that a decomposition is correct, that detected changes are causal, or that a selected model will forecast well.
 
-- **Current annualized cost**: 5 analysts × 0.15 FTE on time series EDA × $130k/year = **$97.5k/year** in analyst labor on exploratory analysis
-- **Time saved per series**: 7 hours → 1.5 hours = 5.5 hours per analysis cycle
-- **Analysis cycles per analyst per quarter**: ~6 series = 33 hours saved/quarter per analyst
-- **Annual savings for team**: 5 analysts × 33 hours × 4 quarters / 2000 work hours × $130k = **~$43k/year**
-- **Plus avoided errors**: Incorrect change-point locations, wrong seasonality assumptions, and undocumented EDA reaching production models are measurably reduced.
+## Where the Value Is Measurable
 
-**Payback period**: ROI-positive on labor alone within the first quarter of adoption; additional value from reproducibility and error prevention compounds over time.
+A team can evaluate `tseda` against its existing process by measuring:
 
----
+- setup time from raw file to first reviewed analysis;
+- number of manual plotting or parameter-selection steps removed;
+- consistency of scope, grouping, and diagnostic outputs across analysts;
+- proportion of analyses with reproducible configuration and recorded provenance;
+- time spent revisiting undocumented exploratory work;
+- downstream validation of decomposition decisions against domain knowledge and model performance.
 
-## Technical Confidence
+A defensible ROI estimate should use the team's own baseline, sample sizes, loaded labor rate, and adoption level. Universal time-savings or payback claims are not included here because they have not been established by a controlled study.
 
-The application is production-ready for regularly sampled time series (hourly or coarser) with:
-- ✅ Three-step workflow validated on energy, coffee prices, car sales, biomass generation, and synthetic series
-- ✅ SSA decomposition backed by `ssalib` with explicit reconstruction cache correctness tests
-- ✅ Change-point trend detector validated against series with known mean-level regime shifts
-- ✅ Change-point seasonal amplitude detector validated across energy, coffee, and car-sales datasets
-- ✅ AIC rank selection validated against analytic ground truth with parametric test suite
-- ✅ Sampling property heuristics validated for daily, monthly, quarterly, and hourly frequencies
-- ✅ Published to PyPI; installable via `pip install tseda` or `pipx install tseda`
-- ✅ Documentation hosted on Read the Docs
+## Practical Limitations
+
+- The UI upload path is configured with a maximum row limit, currently 2,000 observations by default.
+- The methods are intended for regularly sampled or appropriately represented series; irregular cadence needs separate care.
+- SSA grouping remains sensitive to window choice and component interpretation.
+- Change-point results are diagnostic, not causal findings, and can change with segmentation and penalties.
+- AIC is a comparison criterion within the tested sequence, not proof that a decomposition is scientifically optimal.
+- KMDS integration supports provenance and review; it does not replace model governance or data-quality controls.
+- The package is useful for first-pass assessment and reproducible exploration, not as a complete production modeling platform.
+
+## Validation Available in the Repository
+
+The repository includes tests for core reconstruction behavior, process classification, window and cadence heuristics, periodic evidence, change-point logic, variance attribution, evidence capture, and representative benchmark datasets.
+
+Installation and usage are documented in the project README and Sphinx documentation. Users should assess the package against their own data and operational requirements before relying on its outputs.

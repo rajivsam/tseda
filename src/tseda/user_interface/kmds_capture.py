@@ -173,7 +173,7 @@ def do_capture_mode() -> None:
 
 @st.dialog("Error", width="small")
 def error_dialog(error_message):
-    st.error(error_message, icon="🚨")
+    st.error(error_message, icon="\U0001F6A8")
     st.write("Incorrect path, please correct the issue and try again.")
     
     if st.button("OK"):

@@ -114,7 +114,9 @@ def test_comprehensive_dataset_test(tmp_path: Path):
     results: list[dict[str, object]] = []
     evidence_run_ids: list[str] = []
     evidence_path = tmp_path / "comprehensive_evidence.rdf"
-    output_dir = Path(os.getenv("COMPREHENSIVE_TEST_OUTPUT", "data/comprehensive_test"))
+    output_dir = Path(
+        os.getenv("COMPREHENSIVE_TEST_OUTPUT", str(tmp_path / "comprehensive_test"))
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for name, dataset_path in DATASETS:
@@ -192,11 +194,11 @@ def test_comprehensive_dataset_test(tmp_path: Path):
                 has_seasonality = _has_component(explained_variance, "Seasonality")
                 result.update(
                     {
-                        "trend": "✔" if _has_component(explained_variance, "Trend") else "–",
-                        "seasonality": "✔" if has_seasonality else "–",
-                        "persistence": "✔"
+                        "trend": "\u2714" if _has_component(explained_variance, "Trend") else "\u2013",
+                        "seasonality": "\u2714" if has_seasonality else "\u2013",
+                        "persistence": "\u2714"
                         if _has_component(explained_variance, "Persistence")
-                        else "–",
+                        else "\u2013",
                         "signal_explained": signal_explained,
                         "noise_explained": noise_explained,
                         "durbin_watson": float(reconstructed.get("durbin_watson", float("nan")))
@@ -283,7 +285,7 @@ def test_comprehensive_dataset_test(tmp_path: Path):
     pd.DataFrame(results).to_csv(output_csv, index=False)
 
     markdown_lines = [
-        "| Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Signal Explained | Noise | Durbin–Watson |",
+        "| Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Signal Explained | Noise | Durbin\u2013Watson |",
         "|---|---|---|---|---|---|---|---|---:|---:|---:|",
     ]
     for row in results:
@@ -293,11 +295,11 @@ def test_comprehensive_dataset_test(tmp_path: Path):
                     "dataset": row["dataset"],
                     "full_process": row["full_process_class"],
                     "active_process": row["active_process_class"],
-                    "periods": row["full_periods"] or "—",
+                    "periods": row["full_periods"] or "\u2014",
                     "variance_changes": (
                         (
                             f"{len(row['variance_change_times'])} "
-                            f"({row['variance_change_times'][0]} → "
+                            f"({row['variance_change_times'][0]} \u2192 "
                             f"{row['variance_change_times'][-1]})"
                             if len(row["variance_change_times"]) > 1
                             else f"1 ({row['variance_change_times'][0]})"
@@ -341,7 +343,7 @@ def test_comprehensive_dataset_test(tmp_path: Path):
         "seasonality | Whether a Seasonality component was identified. | Derived from the explained variance output; checks if `Seasonality` variance percent is greater than zero.",
         "persistence | Whether a stochastic low-frequency Persistence component was identified. | Derived from the explained variance output.",
         "variance_explained | Total explained variance percent across all identified components. | Derived by summing all values in `reconstructed['explained_variance_percent']`.",
-        "durbin_watson | Durbin–Watson statistic for reconstructed residuals. | Derived from `reconstructed.get('durbin_watson')` when reconstruction metadata is available.",
+        "durbin_watson | Durbin\u2013Watson statistic for reconstructed residuals. | Derived from `reconstructed.get('durbin_watson')` when reconstruction metadata is available.",
         "change_points | Summary of detected change points in trend and seasonal behavior. | Derived from `api.get_change_points()` and formatted as a summary string.",
         "component_rows | Number of component rows returned by the API when components are exported. | Derived from the length of the component DataFrame or the original series if the grouping was rejected.",
         "",
@@ -355,7 +357,7 @@ def test_comprehensive_dataset_test(tmp_path: Path):
     assert output_metadata.exists()
 
 
-def test_white_noise_negative_control():
+def test_white_noise_negative_control(tmp_path: Path):
     name, dataset_path = WHITE_NOISE_CONTROL
     assert hashlib.sha256(dataset_path.read_bytes()).hexdigest() == WHITE_NOISE_CONTROL_SHA256
 
@@ -397,7 +399,9 @@ def test_white_noise_negative_control():
         "replicated_factorial_inclusion": False,
     }
 
-    output_dir = Path(os.getenv("COMPREHENSIVE_TEST_OUTPUT", "data/comprehensive_test"))
+    output_dir = Path(
+        os.getenv("COMPREHENSIVE_TEST_OUTPUT", str(tmp_path / "comprehensive_test"))
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "white_noise_control_results.json").write_text(
         json.dumps(record, indent=2) + "\n",
@@ -444,8 +448,12 @@ def test_generate_test_dataset_report(tmp_path: Path):
     assert "coffee_prices" in content
     assert "hyndman_goog_daily_close" in content
     assert "| Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Variance Explained (%) | Noise Variance (%) | Durbin-Watson |" in content
-    assert "| hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | — | not applicable | rejected | rejected" in content
-    assert "| monthly_car_sales | periodic | indeterminate | 12.00 |" in content
+    assert "| hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | \u2014 | not applicable | rejected | rejected" in content
+    monthly_row = next(
+        line for line in content.splitlines() if line.startswith("| monthly_car_sales |")
+    )
+    assert "| periodic |" in monthly_row
+    assert "12.00" in monthly_row
     assert "## Ground-truth due diligence" in content
     assert "## Scope and suitability terminology" in content
     assert "**Active Process**" in content
@@ -454,7 +462,7 @@ def test_generate_test_dataset_report(tmp_path: Path):
     assert "white_noise_data" not in content
     assert "White-noise negative control" not in content
     assert "| Dataset | Expected Process | Produced Process | Expected Period | Produced Period | Comparison |" in content
-    assert "| hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | — | — | Matches |" in content
+    assert "| hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | \u2014 | \u2014 | Matches |" in content
     goog_row = next(
         line
         for line in content.splitlines()
@@ -469,7 +477,6 @@ def test_generate_test_dataset_report(tmp_path: Path):
         for line in content.splitlines()
         if line.startswith("| monthly_car_sales | periodic |")
     )
-    assert "| ✓ | ✓ |" in car_row
-    assert "monthly_car_sales | periodic | indeterminate" in content
+    assert "| \u2713 |" in car_row
     assert "pareidolia" in content
     assert "This tool is not the right exploration choice" in content

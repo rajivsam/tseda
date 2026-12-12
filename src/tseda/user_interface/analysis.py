@@ -227,7 +227,7 @@ def build_main_layout(assessment_layout: html.Div, decomposition_layout: html.Di
         html.Div(id="step2-container", children=decomposition_layout, style={"display": "none"}),
         html.Div(id="step3-container", children=logging_layout, style={"display": "none"}),
         dbc.Row([
-            dbc.Col(dbc.Button("← Previous", id="prev-btn", color="secondary", disabled=True), width="auto"),
-            dbc.Col(dbc.Button("Next Step →", id="next-btn", color="primary"), width="auto"),
+            dbc.Col(dbc.Button("\u2190 Previous", id="prev-btn", color="secondary", disabled=True), width="auto"),
+            dbc.Col(dbc.Button("Next Step \u2192", id="next-btn", color="primary"), width="auto"),
         ], justify="center", className="mt-5"),
     ], fluid=True)

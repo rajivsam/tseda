@@ -675,6 +675,7 @@ def _decomposition_payload(
     grouping_payload = {
         str(name): [int(index) for index in indices]
         for name, indices in (grouping or {}).items()
+        if list(indices)
     }
     explained_variance: dict[str, float] = {}
     for name in grouping_payload:

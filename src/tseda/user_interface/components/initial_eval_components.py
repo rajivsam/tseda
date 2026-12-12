@@ -234,7 +234,7 @@ def create_scatter_plot(
 
     scope_label = "Change-point regimes" if show_segmentation else "Full-series scope"
     fig.update_layout(
-        title={"text": f"Series Scatter Plot — {scope_label}", "x": 0.5, "xanchor": "center"},
+        title={"text": f"Series Scatter Plot \u2014 {scope_label}", "x": 0.5, "xanchor": "center"},
         template="plotly_white",
         margin=dict(l=20, r=20, t=40, b=20),
         height=400,
@@ -328,7 +328,7 @@ def create_acf_plot(series: pd.Series, lags: int = 40, segment_label: str | None
     # Add zero line
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
     
-    title = f"Autocorrelation Function (ACF) — {segment_label}" if segment_label else "Autocorrelation Function (ACF)"
+    title = f"Autocorrelation Function (ACF) \u2014 {segment_label}" if segment_label else "Autocorrelation Function (ACF)"
     fig.update_layout(
         title={"text": title, "x": 0.5, "xanchor": "center"},
         template="plotly_white",
@@ -424,7 +424,7 @@ def create_pacf_plot(series: pd.Series, lags: int = 40, method: str = 'yw', segm
     # Add zero line
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
     
-    title = f"Partial Autocorrelation Function (PACF) — {segment_label}" if segment_label else "Partial Autocorrelation Function (PACF)"
+    title = f"Partial Autocorrelation Function (PACF) \u2014 {segment_label}" if segment_label else "Partial Autocorrelation Function (PACF)"
     fig.update_layout(
         title={"text": title, "x": 0.5, "xanchor": "center"},
         template="plotly_white",

@@ -400,6 +400,11 @@ def _periodic_pair_evidence(
     if source_values.size >= 3:
         x = np.arange(source_values.size, dtype=float)
         source_values = source_values - np.polyval(np.polyfit(x, source_values, 1), x)
+    if (
+        not np.all(np.isfinite(source_values))
+        or np.std(source_values) <= np.finfo(float).eps
+    ):
+        return None
     working_series = pd.Series(source_values, index=series.index)
     eigenvalues, _, _, _, model = _spectrum_features(working_series, window)
     leading = min(max(2, window - 1), 16)
@@ -839,6 +844,40 @@ def analyze_process(
         if evidence_note:
             # Preserve the final rejection reason in the result evidence.
             rejected_period_notes.append(evidence_note)
+
+    harmonic_bases = list(periodic_components)
+    max_harmonics = int(ConfigurationManager.get("process_compute.max_candidate_periods", 8))
+    for base_component in harmonic_bases:
+        base_period = float(base_component.period)
+        for harmonic_number in range(2, max_harmonics + 1):
+            harmonic_period = base_period / harmonic_number
+            if harmonic_period < 2.0:
+                break
+            harmonic_component = _periodic_pair_evidence(
+                clean_series,
+                harmonic_period,
+                finite_window,
+                scope,
+            )
+            harmonic_strength = _period_strength_at(values, harmonic_period)
+            minimum_harmonic_strength = float(
+                ConfigurationManager.get(
+                    "process_periodicity.min_candidate_spectral_strength",
+                    0.025,
+                )
+            )
+            if (
+                harmonic_component is None
+                or harmonic_strength < minimum_harmonic_strength
+            ):
+                continue
+            harmonic_pvalue = _ar1_period_null_pvalue(
+                values,
+                harmonic_period,
+                replicates=red_noise_replicates,
+            )
+            if harmonic_pvalue is not None and harmonic_pvalue <= red_noise_alpha:
+                periodic_components.append(harmonic_component)
 
     deduplicated_components: list[PeriodicComponent] = []
     for component in periodic_components:

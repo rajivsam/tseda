@@ -159,7 +159,7 @@ def test_automatic_grouping_heuristic_suggests_trend_seasonality_and_noise():
 
 
 def test_suggest_next_expansion_adds_trend_component():
-    # eigenvalue[3]=8.0, eigenvalue[4]=5.0 → not near-equal → trend
+    # eigenvalue[3]=8.0, eigenvalue[4]=5.0 \u2192 not near-equal \u2192 trend
     heuristic = AutomaticGroupingHeuristic(
         eigenvalues=np.array([40.0, 21.0, 20.2, 8.0, 5.0, 2.0]),
         pool_selection_method="variance_threshold",
@@ -175,7 +175,7 @@ def test_suggest_next_expansion_adds_trend_component():
 
 
 def test_suggest_next_expansion_adds_seasonal_pair():
-    # eigenvalue[3]=10.0, eigenvalue[4]=9.7 → near-equal adjacent pair → seasonality
+    # eigenvalue[3]=10.0, eigenvalue[4]=9.7 \u2192 near-equal adjacent pair \u2192 seasonality
     heuristic = AutomaticGroupingHeuristic(
         eigenvalues=np.array([40.0, 21.0, 20.2, 10.0, 9.7, 2.0]),
         pool_selection_method="variance_threshold",
@@ -289,7 +289,7 @@ def test_suitability_check_k_capped_at_spectrum_size():
     series = build_series(n=20)
     ssa = SSADecomposition(series, window=5)
 
-    # Request k=100 on a very small spectrum — must not crash
+    # Request k=100 on a very small spectrum \u2014 must not crash
     ratio = _top_k_ratio(ssa._eigenvalues, k=100)
 
     assert 0.0 <= ratio <= 1.0

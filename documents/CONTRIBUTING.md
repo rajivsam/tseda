@@ -24,6 +24,23 @@ Thank you for contributing to `tseda`! This guide describes the expectations and
 - Focus on targeted tests when developing a feature.
 - Run the full suite before finalizing a contribution.
 
+## Release validation
+
+Before publishing or submitting a release artifact, run:
+
+```bash
+pip install -e ".[dev,docs]"
+PYTHONPATH=src pytest -q
+PYTHONPATH=src sphinx-build -W -b html documents/docs/source build/docs
+python -m build
+twine check dist/*
+```
+
+Also install the wheel in a clean environment and verify that configuration and
+an example dataset load from outside the source checkout. Keep `pyproject.toml`,
+`src/tseda/__init__.py`, `CITATION.cff`, and `CHANGELOG.md` on the same release
+version.
+
 ## Documentation
 
 - Update `README.md` or the relevant file under `documents/` when behavior changes.
