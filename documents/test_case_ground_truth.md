@@ -1,13 +1,17 @@
-# Benchmark Test-Case Ground Truth
+# Benchmark Test-Case Expectations
 
 ## Purpose
 
-This document defines the external ground truth for the 10 datasets
-used by `tests/test_comprehensive_dataset.py`. It supports Item 2 of the
-publication roadmap: checking edge cases against what is known about each series
-rather than treating the current `tseda` output as truth.
+This document defines the prespecified expectations for the 10 datasets
+used by `tests/test_comprehensive_dataset.py`. It supports checking edge cases
+against documented properties and analyst expectations rather than treating the
+current `tseda` output as truth.
 
-“Documented ground truth” below comes from a named public source. “Analyst
+Expectations are not all independent process ground truth. “Independently
+documented” means the named public source supports the property. “Domain
+supported” means the property follows from established domain interpretation.
+“Prespecified benchmark expectation” means it is a test archetype assigned by
+this benchmark, without independent process-level ground truth. “Analyst
 classification” is the expected testing interpretation used for `tseda`; it is
 not represented as a claim made by the original data publisher. The separately
 generated `white_noise_data` negative control is documented below but is not
@@ -15,7 +19,7 @@ part of this 10-series benchmark. Research was refreshed on 25 November 2026.
 
 ## Ground-truth table
 
-| Dataset | Documented source, measure, and coverage | Frequency / local subset | Documented characteristics | Analyst ground truth and test expectation |
+| Dataset | Documented source, measure, and coverage | Frequency / local subset | Documented characteristics | Analyst expectation and test basis |
 |---|---|---|---|---|
 | `coffee_prices` | FRED `PCOFFOTMUSDM`, **Global price of Coffee, Other Mild Arabica**, sourced from the International Monetary Fund. The unit is U.S. cents per pound, not seasonally adjusted, and values are nominal global-market benchmark prices. The local series has 426 monthly observations from 1990-01 through 2025-06. [FRED series](https://fred.stlouisfed.org/series/PCOFFOTMUSDM) · [FRED data](https://fred.stlouisfed.org/data/PCOFFOTMUSDM) | Monthly; 426 rows locally | FRED documents monthly, nominal, non-seasonally-adjusted commodity prices. It does not assert a deterministic seasonal decomposition. | **Financial / regime edge case.** Expect stochastic trend, long price regimes, and volatility clustering or variance shifts; do not require fixed seasonality. A low seasonal score is plausible. The local file starts in 1990, while the current FRED metadata reports 1992 onward, so pre-1992 values require provenance verification. |
 | `trimmed_biomass` | `generation biomass` from the Spain hourly energy dataset redistributed as **Hourly energy demand generation and weather**. The collector identifies ENTSO-E as the source of generation data. The quantity is Spanish grid biomass generation in MW. The local file contains a 2018-04-12 to 2018-07-04 subset. [Kaggle dataset](https://www.kaggle.com/datasets/nicholasjhana/energy-consumption-generation-prices-and-weather) | Hourly; 1,998 rows locally | The public source documents hourly 2015–2018 Spanish generation data and the exact `generation biomass` field. It does not publish a biomass-specific SSA decomposition. | **Trend-Dominated.** Expect operational level/regime changes and irregular dispatch variation, with no guaranteed stable seasonal cycle. A trend-dominated or regime-shift result is defensible; fixed seasonality should be treated cautiously. |

@@ -7,7 +7,13 @@ from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures import as_completed
 from dataclasses import dataclass
 import gc
+import hashlib
+import json
 import math
+import platform
+import subprocess
+import sys
+from importlib.metadata import PackageNotFoundError, version as package_version
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -57,6 +63,12 @@ class MethodEstimate:
     window: int | None = None
     dw_converged: bool | None = None
     verified_period: bool | None = None
+    process_classification: str | None = None
+    decision_state: str | None = None
+    verified_periods: tuple[float, ...] = ()
+    monte_carlo_status: str | None = None
+    monte_carlo_percentile: float | None = None
+    evidence_record: dict[str, Any] | None = None
 
 
 def _standardize_component(values: np.ndarray, scale: float) -> np.ndarray:
@@ -84,6 +96,18 @@ def simulate(case: SimulationCase) -> SimulatedSeries:
             False,
         )
 
+    if case.subtype in {"random_walk", "random_walk_drift"}:
+        innovations = rng.standard_normal(n)
+        drift = 0.1 if case.subtype == "random_walk_drift" else 0.0
+        observed = np.cumsum(drift + innovations)
+        return SimulatedSeries(
+            pd.Series(observed, index=index),
+            np.zeros(n),
+            np.zeros(n),
+            False,
+            False,
+        )
+
     assert case.snr is not None
     logistic_time = np.linspace(-3.0, 3.0, n)
     trend = 2.0 / (1.0 + np.exp(-logistic_time))
@@ -95,6 +119,9 @@ def simulate(case: SimulationCase) -> SimulatedSeries:
     if case.subtype == "trend_seasonality":
         seasonality = base_seasonality
         has_seasonality = True
+    elif case.subtype == "trend_only":
+        seasonality = np.zeros(n)
+        has_seasonality = False
     elif case.subtype == "short_terminal_regime":
         terminal_start = int(round(0.65 * n))
         seasonality = np.where(
@@ -138,8 +165,28 @@ def _zero_estimate(size: int) -> MethodEstimate:
 def estimate_tseda(simulated: SimulatedSeries) -> MethodEstimate:
     api = NotebookThreeStepAPI(simulated.observed)
     suitability = api.get_suitability_result()
+    process = api._ensure_ssa().get_process_analysis(scope="full_series")
+    process_payload = process.to_dict()
+    classification = str(process_payload["process_classification"]["label"])
+    verified_periods = tuple(
+        float(component["period"])
+        for component in process_payload["periodic_components"]
+    )
+    if classification in {"stochastic_persistence", "diffuse_noise"}:
+        decision_state = "stop"
+    elif process_payload["decomposition_suitability"]["status"] == "indeterminate":
+        decision_state = "qualify"
+    elif process_payload["decomposition_suitability"]["status"] == "suitable":
+        decision_state = "proceed"
+    else:
+        decision_state = "qualify"
     auto_tune = api.suggest_grouping_with_window_autotune()
-    verified_period = bool(api.get_process_analysis()["periodic_components"])
+    verified_period = bool(verified_periods)
+    evidence_record = api.build_evidence_record(
+        data_source="synthetic_simulation",
+        analysis_purpose="simulation-study process classification",
+        downstream_use="simulation validation",
+    )
     if not suitability.is_suitable or not auto_tune.grouping:
         estimate = _zero_estimate(len(simulated.observed))
         return MethodEstimate(
@@ -151,6 +198,12 @@ def estimate_tseda(simulated: SimulatedSeries) -> MethodEstimate:
             False,
             window=int(api.get_window()),
             verified_period=verified_period,
+            process_classification=classification,
+            decision_state=decision_state,
+            verified_periods=verified_periods,
+            monte_carlo_status=process.evidence.monte_carlo_status,
+            monte_carlo_percentile=process.evidence.monte_carlo_percentile,
+            evidence_record=evidence_record,
         )
 
     ssa = api._ensure_ssa()
@@ -171,6 +224,12 @@ def estimate_tseda(simulated: SimulatedSeries) -> MethodEstimate:
         int(api.get_window()),
         bool(auto_tune.dw_in_range),
         verified_period,
+        process_classification=classification,
+        decision_state=decision_state,
+        verified_periods=verified_periods,
+        monte_carlo_status=process.evidence.monte_carlo_status,
+        monte_carlo_percentile=process.evidence.monte_carlo_percentile,
+        evidence_record=evidence_record,
     )
 
 
@@ -249,6 +308,17 @@ def evaluate_method(
         "change_point_hit": cp_hit,
         "change_point_location_error": cp_error,
         "detected_change_point_count": len(estimate.detected_change_points),
+        "process_classification": estimate.process_classification,
+        "decision_state": estimate.decision_state,
+        "verified_periods": json.dumps(list(estimate.verified_periods)),
+        "monte_carlo_status": estimate.monte_carlo_status,
+        "monte_carlo_percentile": estimate.monte_carlo_percentile,
+        "decision_proceed": estimate.decision_state == "proceed",
+        "decision_stop": estimate.decision_state == "stop",
+        "decision_qualify": estimate.decision_state == "qualify",
+        "evidence_record": json.dumps(estimate.evidence_record, sort_keys=True)
+        if estimate.evidence_record is not None
+        else None,
     }
 
 
@@ -265,19 +335,21 @@ def build_cases(
     cases: list[SimulationCase] = []
     seed = 20261126
     for n in sample_lengths:
-        for replication in range(replications):
-            cases.append(
-                SimulationCase(
-                    "null_control",
-                    "ar1",
-                    int(n),
-                    None,
-                    replication,
-                    seed + len(cases),
+        for subtype in ("ar1", "random_walk", "random_walk_drift"):
+            for replication in range(replications):
+                cases.append(
+                    SimulationCase(
+                        "null_control",
+                        subtype,
+                        int(n),
+                        None,
+                        replication,
+                        seed + len(cases),
+                    )
                 )
-            )
 
     for scenario, subtype in (
+        ("structured_signal", "trend_only"),
         ("structured_signal", "trend_seasonality"),
         ("cold_start", "short_terminal_regime"),
         ("variance_shift", "variance_shift"),
@@ -315,6 +387,9 @@ def summarize(results: pd.DataFrame) -> pd.DataFrame:
         "false_positive_seasonality",
         "change_point_hit",
         "verified_period",
+        "decision_proceed",
+        "decision_stop",
+        "decision_qualify",
     ]
     aggregations = {
         "replications": pd.NamedAgg(column="replication", aggfunc="count"),
@@ -381,6 +456,9 @@ def write_markdown_summary(
             "method",
             "false_positive_trend_rate",
             "false_positive_seasonality_rate",
+            "decision_stop_rate",
+            "decision_qualify_rate",
+            "decision_proceed_rate",
         ]
     ]
     null["false_positive_trend_rate"] = _format_percent(null["false_positive_trend_rate"])
@@ -391,6 +469,7 @@ def write_markdown_summary(
     recovery = summary[
         summary["subtype"].isin(
             [
+                "trend_only",
                 "trend_seasonality",
                 "short_terminal_regime",
                 "variance_shift",
@@ -587,6 +666,66 @@ def _append_checkpoint(rows: list[dict[str, Any]], checkpoint_path: Path) -> Non
     )
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_reproducibility_manifest(output_dir: Path, args: argparse.Namespace) -> None:
+    try:
+        release = package_version("tseda")
+    except PackageNotFoundError:
+        release = "unknown"
+    try:
+        git_revision = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        git_revision = "unknown"
+
+    tracked_files = {
+        "configuration": Path("src/tseda/config/tseda_config.yaml"),
+        "pyproject": Path("pyproject.toml"),
+        "benchmark_manifest": Path("data/comprehensive_test/benchmark_manifest.json"),
+    }
+    artifact_checksums = {}
+    benchmark_manifest = tracked_files["benchmark_manifest"]
+    if benchmark_manifest.exists():
+        provenance = json.loads(benchmark_manifest.read_text(encoding="utf-8"))
+        for dataset in provenance.get("datasets", []):
+            artifact = Path(str(dataset.get("retained_artifact", "")))
+            artifact_checksums[dataset["dataset"]] = (
+                _sha256(artifact) if artifact.exists() else None
+            )
+
+    manifest = {
+        "tseda_release": release,
+        "git_revision": git_revision,
+        "python_version": platform.python_version(),
+        "platform": platform.platform(),
+        "command": sys.argv,
+        "replications": args.replications,
+        "sample_lengths": args.sample_lengths,
+        "snr_levels": args.snr_levels,
+        "checksums": {
+            name: _sha256(path) if path.exists() else None
+            for name, path in tracked_files.items()
+        },
+        "benchmark_artifact_checksums": artifact_checksums,
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "reproducibility_manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
 def main() -> None:
     args = parse_args()
     if args.replications < 1:
@@ -597,6 +736,7 @@ def main() -> None:
         raise ValueError("--max-cells must be >= 1.")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    write_reproducibility_manifest(args.output_dir, args)
     checkpoint_path = args.output_dir / "simulation_study_raw.csv"
     if args.restart and checkpoint_path.exists():
         checkpoint_path.unlink()

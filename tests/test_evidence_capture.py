@@ -183,6 +183,10 @@ def test_capture_preserves_raw_and_adjusted_segmentation():
     assert segmentation["raw_regime_boundaries"] == [[0, 100], [100, 120]]
     assert segmentation["adjusted_active_boundaries"] == [10, 120]
     assert segmentation["half_life_adjustment_applied"] is True
+    assert segmentation["selected_lookback_length"] == 90
+    assert segmentation["crosses_regime_boundary_warning"] == (
+        "adjusted window includes part of the preceding regime"
+    )
 
 
 def test_input_capture_does_not_persist_source_path_or_credentials():

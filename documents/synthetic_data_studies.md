@@ -25,7 +25,7 @@ than as a final conclusion.
 
 ### Factorial design
 
-The full design contains 6,000 independent synthetic series:
+The original 6,000-cell baseline remains a signal-bearing and AR(1) operating-characteristics study. The revised boundary design also includes random walks, drifted random walks, and trend-only series. The complete revised design contains 9,000 independent synthetic series:
 
 - 200 replications per experimental cell;
 - sample lengths \(N \in \{60, 150, 400\}\);
@@ -43,11 +43,11 @@ Thus, larger SNR values represent cleaner data.
 
 ### Noise profile
 
-The study uses two distinct noise settings. The AR(1) null is composed
-entirely of low-frequency, serially correlated noise, whereas the three
-signal-bearing DGPs use white Gaussian noise added to deterministic trend and
-seasonal structure. The variance-shift case preserves white-noise generation
-but changes its scale at the midpoint.
+The study uses distinct noise settings. The stationary AR(1) and random-walk
+nulls are stochastic low-frequency processes, whereas the signal-bearing DGPs
+use white Gaussian noise added to deterministic trend and seasonal structure.
+The variance-shift case preserves white-noise generation but changes its scale
+at the midpoint.
 
 This distinction is important. White noise is relatively easy to separate
 from a smooth trend or a recurring cycle. Persistent low-frequency noise has a
@@ -63,12 +63,17 @@ The following DGPs are included.
 | Ground truth | Construction | Intended distinction |
 |---|---|---|
 | Stationary AR(1) | \(x_t=0.8x_{t-1}+\epsilon_t\) | Stochastic persistence must not be interpreted as deterministic trend or seasonality. |
+| Random walk | \(x_t=x_{t-1}+\epsilon_t\) | Stochastic low-frequency variation must not become deterministic trend or periodicity. |
+| Drifted random walk | \(x_t=x_{t-1}+0.1+\epsilon_t\) | Drift must not be mistaken for an independently supported deterministic trend. |
+| Trend only | Logistic trend with no seasonal component | Trend recovery must remain distinct from false periodicity recovery. |
 | Trend plus stable seasonality | Logistic trend plus a period-7 sine wave | Stable global periodicity and a separate deterministic trend should both be retained. |
 | Short terminal regime | Logistic trend throughout, with a period-4 cycle only in the final 35% of observations | Recent local structure should not be forced onto the full history. |
 | Residual-variance shift | Stable logistic trend and period-7 seasonality, with the residual-noise scale doubling at the midpoint | A variance change should be localized without treating it as a change in trend or seasonality. |
 
-The AR(1) process contributes 600 cells. Each of the three signal-bearing DGPs
-contributes 1,800 cells.
+In the revised full design, each null process contributes 600 cells, and each
+of the four signal-bearing DGPs contributes 1,800 cells. The 9,000-cell total
+is the revised boundary-characteristics design, not a claim that the 6,000-cell
+historical baseline has already been rerun under every new case.
 
 ### White-noise negative control
 

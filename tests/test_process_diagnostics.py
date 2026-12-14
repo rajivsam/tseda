@@ -71,6 +71,38 @@ def test_ar1_high_persistence_stops_before_grouping(sample_count, seed):
         api.suggest_grouping()
 
 
+def test_trend_only_series_is_not_claimed_periodic():
+    t = np.arange(240, dtype=float)
+    trend = 2.0 / (1.0 + np.exp(-np.linspace(-3.0, 3.0, 240)))
+    series = pd.Series(
+        trend,
+        index=pd.date_range("2024-01-01", periods=240, freq="D"),
+    )
+
+    result = analyze_process(series, window=24, scope="full_series")
+
+    assert result.process_classification.label in {"deterministic_trend", "periodic"}
+    assert result.periodic_components == []
+
+
+def test_drifted_random_walk_is_stopped_or_qualified():
+    rng = np.random.default_rng(20261214)
+    series = pd.Series(
+        np.cumsum(0.1 + rng.standard_normal(240)),
+        index=pd.date_range("2024-01-01", periods=240, freq="D"),
+    )
+    api = NotebookThreeStepAPI(series, window=24, apply_window_refinement=False)
+
+    result = api._ensure_ssa().get_process_analysis(scope="full_series")
+
+    assert result.process_classification.label in {
+        "stochastic_persistence",
+        "indeterminate",
+    }
+    assert result.periodic_components == []
+    assert result.decomposition_suitability.status in {"unsuitable", "indeterminate"}
+
+
 def test_sufficient_adf_lag_keeps_ar1_from_linear_trend_override():
     rng = np.random.default_rng(20261421)
     innovations = rng.standard_normal(150)

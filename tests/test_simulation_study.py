@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import sys
+import json
 
 import numpy as np
 import pandas as pd
@@ -52,10 +53,19 @@ def test_simulation_study_smoke_outputs_are_complete(tmp_path: Path) -> None:
         saved = api.save_evidence_record(evidence_path, record=record)
         evidence_run_ids.append(saved["run_id"])
 
-    assert len(cases) == 4
+    assert len(cases) == 7
     assert len(results) == len(cases)
     assert set(results["method"]) == {"tseda"}
     assert np.isfinite(results["false_positive_seasonality"]).all()
+    assert np.isfinite(results["decision_proceed"]).all()
+    assert np.isfinite(results["decision_stop"]).all()
+    assert np.isfinite(results["decision_qualify"]).all()
+    evidence_payload = results["evidence_record"].dropna()
+    assert len(evidence_payload) == len(results)
+    for payload in evidence_payload:
+        record = json.loads(payload)
+        assert record["decision"]["state"] in {"proceed", "stop", "qualify", "failure"}
+        assert record["schema_version"] == "1.0"
     assert summary["replications"].eq(1).all()
 
     markdown_path = tmp_path / "summary.md"
@@ -71,6 +81,44 @@ def test_simulation_study_smoke_outputs_are_complete(tmp_path: Path) -> None:
         record["run_id"]
         for record in KMDSDataLoader(str(evidence_path)).load_analysis_records()
     ] == evidence_run_ids
+
+
+def test_benchmark_manifest_has_complete_ten_dataset_provenance() -> None:
+    manifest_path = Path("data/comprehensive_test/benchmark_manifest.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert manifest["benchmark_scope"] == "ten-real-world-series"
+    assert len(manifest["datasets"]) == 10
+    for dataset in manifest["datasets"]:
+        assert dataset["retained_artifact"]
+        assert dataset["source_location"]
+        assert dataset["cadence"]
+        assert dataset["observation_count"] > 0
+        assert dataset["expectation_class"] in manifest["expectation_classes"]
+        assert dataset["expectation_basis"]
+
+
+def test_random_walk_drift_and_trend_only_boundary_cases() -> None:
+    random_walk = build_cases(
+        replications=1,
+        sample_lengths=(60,),
+        snr_levels=(5.0,),
+    )
+    drift_case = next(case for case in random_walk if case.subtype == "random_walk_drift")
+    drift_series = simulate(drift_case)
+    drift_estimate = MODULE.estimate_tseda(drift_series)
+
+    trend_case = next(case for case in random_walk if case.subtype == "trend_only")
+    trend_series = simulate(trend_case)
+
+    assert drift_estimate.process_classification in {
+        "stochastic_persistence",
+        "indeterminate",
+    }
+    assert drift_estimate.verified_period is False
+    assert drift_estimate.decision_state in {"stop", "qualify"}
+    assert trend_series.has_trend is True
+    assert trend_series.has_seasonality is False
 
 
 def test_simulation_checkpoint_can_be_resumed(tmp_path: Path) -> None:

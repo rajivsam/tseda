@@ -1027,6 +1027,10 @@ def analyze_process(
         label = "periodic"
         subtype = None
         confidence = max(item.confidence for item in periodic_components)
+    elif trend_supported and not persistence_supported:
+        label = "deterministic_trend"
+        subtype = None
+        confidence = min(1.0, float(evidence.level_trend_r_squared or 0.0))
     elif adf_level is not None and adf_level <= adf_alpha:
         label = "stationary_irregular"
         subtype = None
