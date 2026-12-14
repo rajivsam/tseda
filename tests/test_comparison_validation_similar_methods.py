@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from statsmodels.tsa.seasonal import MSTL, STL
 
+from tseda.decomposition.variance_metrics import compute_reconstruction_variance
 from tseda.notebook_api import NotebookThreeStepAPI, load_series_from_csv
 
 
@@ -23,19 +24,10 @@ COMPARISON_DATASETS = [
         "data/hyndman_sunspot_monthly_area.csv",
         132,
     ),
+    ("ticket_resolution_hourly_nyc311", "data/ticket_resolution_hourly_nyc311.csv", 24),
 ]
 
 SIMILARITY_TOLERANCE_PERCENT = 15.0
-
-
-def _variance_shares(
-    observed: np.ndarray,
-    reconstructed: np.ndarray,
-) -> tuple[float, float]:
-    residual_sum_of_squares = float(np.sum((observed - reconstructed) ** 2))
-    total_sum_of_squares = float(np.sum((observed - np.mean(observed)) ** 2))
-    explained = 100.0 * (1.0 - residual_sum_of_squares / total_sum_of_squares)
-    return explained, 100.0 - explained
 
 
 def test_default_alternatives_match_ssa_reconstruction_variance() -> None:
@@ -51,25 +43,45 @@ def test_default_alternatives_match_ssa_reconstruction_variance() -> None:
         api.suggest_grouping_with_window_autotune()
         ssa = api._ensure_ssa()
         raw_signal = ssa.get_reconstructed_series("raw_signal")
-        ssa_signal = ssa.get_reconstructed_series("smoothed_signal")
+        ssa_signal = ssa.get_reconstructed_series("structural_signal")
         assert raw_signal is not None
         assert ssa_signal is not None
 
         observed = raw_signal.to_numpy(dtype=float)
-        ssa_explained, ssa_unexplained = _variance_shares(
+        ssa_explained, ssa_unexplained = compute_reconstruction_variance(
             observed,
             ssa_signal.to_numpy(dtype=float),
         )
+        metadata = api.get_reconstruction_metadata(auto_suggest_if_missing=False)
+        assert metadata["variance_attribution"]["scale"] == "ssa_preprocessed"
+        spectral_signal_share = float(
+            sum(
+                value
+                for group_name, value in metadata["spectral_share_percent"].items()
+                if group_name.casefold() != "noise"
+            )
+        )
+        assert metadata["observation_scale_explained_variance_percent"] == pytest.approx(
+            ssa_explained
+        )
+        assert metadata["observation_scale_unexplained_variance_percent"] == pytest.approx(
+            ssa_unexplained
+        )
+        if name == "ticket_resolution_hourly_nyc311":
+            assert spectral_signal_share == pytest.approx(74.3537402520104)
+            assert ssa_explained == pytest.approx(80.36960400417267)
 
         # The alternatives intentionally receive only the documented period.
         # All optional smoothing and robustness controls retain library defaults.
         stl_result = STL(observed, period=period).fit()
         mstl_result = MSTL(observed, periods=(period,)).fit()
-        stl_explained, stl_unexplained = _variance_shares(
+        assert np.array_equal(np.asarray(stl_result.observed), observed)
+        assert np.array_equal(np.asarray(mstl_result.observed), observed)
+        stl_explained, stl_unexplained = compute_reconstruction_variance(
             observed,
             np.asarray(stl_result.trend) + np.asarray(stl_result.seasonal),
         )
-        mstl_explained, mstl_unexplained = _variance_shares(
+        mstl_explained, mstl_unexplained = compute_reconstruction_variance(
             observed,
             np.asarray(mstl_result.trend) + np.asarray(mstl_result.seasonal),
         )

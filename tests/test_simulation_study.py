@@ -5,9 +5,12 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from tseda.dataloader.kmds_data_loader import KMDSDataLoader
 from tseda.notebook_api import NotebookThreeStepAPI
+
+pytestmark = pytest.mark.publication
 
 MODULE_PATH = Path(__file__).parents[1] / "experiments" / "run_simulation_study.py"
 SPEC = importlib.util.spec_from_file_location("run_simulation_study", MODULE_PATH)

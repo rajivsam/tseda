@@ -1,11 +1,13 @@
 import os
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 from unittest import mock
 
 import pytest
 
+from tseda import __version__
 from tseda.bump_version import _bump, main
 
 
@@ -13,6 +15,13 @@ def test_bump_major_minor_patch():
     assert _bump(0, 0, 0, "patch") == (0, 0, 1)
     assert _bump(0, 0, 0, "minor") == (0, 1, 0)
     assert _bump(0, 0, 0, "major") == (1, 0, 0)
+
+
+def test_package_version_matches_project_metadata() -> None:
+    with Path("pyproject.toml").open("rb") as project_file:
+        project_version = tomllib.load(project_file)["project"]["version"]
+
+    assert __version__ == project_version
 
 
 def test_main_updates_package_versions(tmp_path, monkeypatch, capsys):

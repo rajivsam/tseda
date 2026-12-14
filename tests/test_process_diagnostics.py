@@ -306,8 +306,20 @@ def test_variance_attribution_exposes_all_scales_and_warns_about_separation():
     grouping, _ = api.suggest_grouping()
     api.set_grouping(grouping)
 
-    attribution = api.get_reconstruction_metadata()["variance_attribution"]
+    metadata = api.get_reconstruction_metadata()
+    attribution = metadata["variance_attribution"]
+    ssa = api._ensure_ssa()
+    structural = ssa.get_reconstructed_series("structural_signal")
+    trend = ssa.get_reconstructed_series("trend")
+    seasonality = ssa.get_reconstructed_series("seasonality")
 
+    assert structural is not None
+    assert trend is not None
+    assert seasonality is not None
+    assert np.allclose(structural, trend + seasonality)
+    assert metadata["observation_scale_explained_variance_percent"] == pytest.approx(
+        100.0 * attribution["reconstruction_r_squared"]
+    )
     assert attribution["scale"] == "ssa_preprocessed"
     assert set(attribution["spectral_share"]) == set(grouping)
     assert "Trend" in attribution["reconstruction_variance"]

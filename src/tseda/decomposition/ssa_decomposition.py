@@ -20,6 +20,7 @@ from tseda.decomposition.process_diagnostics import (
     _periodic_pair_evidence,
     analyze_process,
 )
+from tseda.decomposition.variance_metrics import compute_reconstruction_variance
 
 
 class SSADecomposition:
@@ -486,6 +487,7 @@ class SSADecomposition:
         """Clear cached reconstruction products so they are rebuilt from the latest grouping."""
         self._raw_signal = None
         self._smoothed_signal = None
+        self._structural_signal = None
         self._noise_signal = None
         self._group_signals = {}
         self._durbin_watson = None
@@ -498,6 +500,11 @@ class SSADecomposition:
             raise ValueError("Reconstruction map is not set. Call set_reconstruction() first.")
 
         signal_keys = [key for key in self._recon.keys() if key.casefold() != "noise"]
+        structural_keys = [
+            key
+            for key in self._recon.keys()
+            if key.casefold() in {"trend", "seasonality"}
+        ]
         noise_keys = [key for key in self._recon.keys() if key.casefold() == "noise"]
 
         self._variation_by_group = {}
@@ -515,7 +522,14 @@ class SSADecomposition:
             group_name.casefold(): ssa_frame[group_name].copy()
             for group_name in signal_keys
         }
-        self._smoothed_signal = ssa_frame[signal_keys].sum(axis=1).copy() if signal_keys else None
+        self._smoothed_signal = (
+            ssa_frame[signal_keys].sum(axis=1).copy() if signal_keys else None
+        )
+        self._structural_signal = (
+            ssa_frame[structural_keys].sum(axis=1).copy()
+            if structural_keys
+            else None
+        )
 
         if noise_keys:
             self._noise_signal = ssa_frame[noise_keys[0]].copy()
@@ -545,6 +559,12 @@ class SSADecomposition:
             return self._raw_signal
         if normalized_key in {"smoothed", "smoothed_signal", "smoothed signal"}:
             return self._smoothed_signal
+        if normalized_key in {
+            "structural",
+            "structural_signal",
+            "structural signal",
+        }:
+            return self._structural_signal
         if normalized_key == "noise":
             return self._noise_signal
         return self._group_signals.get(normalized_key)
@@ -681,8 +701,8 @@ class SSADecomposition:
             if group_values
             else np.zeros_like(raw_values, dtype=float)
         )
-        reconstruction_residual = raw_values - reconstructed_total
-        covariance_inputs = {**group_values, "Residual": reconstruction_residual}
+        full_reconstruction_residual = raw_values - reconstructed_total
+        covariance_inputs = {**group_values, "Residual": full_reconstruction_residual}
         normalized_share = {
             group_name: float(np.var(values) / total_variance)
             for group_name, values in group_values.items()
@@ -698,22 +718,38 @@ class SSADecomposition:
         warnings: list[str] = []
         if any(value < -1e-12 for value in covariance_adjusted_share.values()):
             warnings.append("negative_covariance_adjusted_attribution")
-        if float(np.var(reconstruction_residual) / total_variance) > 1e-6:
+        full_residual_variance_ratio = float(
+            np.var(full_reconstruction_residual) / total_variance
+        )
+        if full_residual_variance_ratio > 1e-6:
             warnings.append("nonzero_reconstruction_residual")
 
-        residual_variance_ratio = float(np.var(reconstruction_residual) / total_variance)
+        structural_signal = self.get_reconstructed_series("structural_signal")
+        if structural_signal is None:
+            raise ValueError("Trend/Seasonality reconstructed signal is unavailable.")
+        explained_percent, unexplained_percent = compute_reconstruction_variance(
+            raw_values,
+            structural_signal.to_numpy(dtype=float),
+        )
         return {
             "scale": "ssa_preprocessed",
             "total_variance": total_variance,
             "spectral_share": spectral_share,
+            "spectral_share_percent": {
+                group_name: value * 100.0
+                for group_name, value in spectral_share.items()
+            },
             "reconstruction_variance": {
                 group_name: float(np.var(values))
                 for group_name, values in group_values.items()
             },
             "normalized_variance_share": normalized_share,
             "covariance_adjusted_share": covariance_adjusted_share,
-            "residual_variance_ratio": residual_variance_ratio,
-            "reconstruction_r_squared": 1.0 - residual_variance_ratio,
+            "residual_variance_ratio": unexplained_percent / 100.0,
+            "reconstruction_r_squared": explained_percent / 100.0,
+            "reconstruction_explained_variance_percent": explained_percent,
+            "reconstruction_unexplained_variance_percent": unexplained_percent,
+            "full_group_residual_variance_ratio": full_residual_variance_ratio,
             "separation_warnings": warnings,
         }
 

@@ -470,13 +470,11 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
             explained_variance = {}
 
         variance_explained = float(
-            sum(
-                value
-                for name, value in explained_variance.items()
-                if str(name).casefold() != "noise"
-            )
+            reconstructed["observation_scale_explained_variance_percent"]
         )
-        noise_variance = float(explained_variance.get("Noise", 0.0))
+        noise_variance = float(
+            reconstructed["observation_scale_unexplained_variance_percent"]
+        )
         durbin_watson = reconstructed.get("durbin_watson")
 
         row["Trend"] = "\u2713" if _has_component(explained_variance, "Trend") else "\u2014"
@@ -545,6 +543,10 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "**Pareidolia guardrail.** " + stochastic_persistence_stop_message(),
         "",
         "## Dataset summary: 10 real-world series",
+        "",
+        "Variance columns are observation-scale reconstruction $R^2$ and "
+        "unexplained residual variance on the full SSA-preprocessed series. "
+        "Per-group spectral shares remain available separately in reconstruction metadata.",
         "",
         "| Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Variance Explained (%) | Noise Variance (%) | Durbin-Watson |",
         "|---|---|---|---|---|---|---|---|---:|---:|---:|",
@@ -1816,13 +1818,20 @@ class NotebookThreeStepAPI:
         return fig
 
     def get_reconstruction_metadata(self, auto_suggest_if_missing: bool = True) -> dict[str, Any]:
-        """Return key reconstruction diagnostics (explained variance and DW).
+        """Return reconstruction diagnostics with explicit variance semantics.
+
+        ``explained_variance_percent`` and ``spectral_share_percent`` are
+        eigenvalue-derived component shares. The ``observation_scale_*`` fields
+        use residual sum of squares on the SSA-preprocessed Trend/Seasonality
+        reconstruction and are the cross-method reconstruction-variance
+        metrics.
 
         Args:
             auto_suggest_if_missing: Whether to auto-suggest grouping if absent.
 
         Returns:
-            Dictionary containing per-group explained variance and Durbin-Watson.
+            Dictionary containing spectral shares, reconstruction variance,
+            variance change points, and Durbin-Watson.
         """
         if self._grouping is None and auto_suggest_if_missing:
             self._ensure_grouping()
@@ -1837,14 +1846,28 @@ class NotebookThreeStepAPI:
             name: float(ssa.explained_variance_by_group(name))
             for name in grouping.keys()
         }
+        variance_attribution = ssa.get_variance_attribution()
 
         return {
             "grouping": grouping,
             "explained_variance_percent": explained_variance,
+            "spectral_share_percent": dict(
+                variance_attribution["spectral_share_percent"]
+            ),
+            "observation_scale_explained_variance_percent": float(
+                variance_attribution[
+                    "reconstruction_explained_variance_percent"
+                ]
+            ),
+            "observation_scale_unexplained_variance_percent": float(
+                variance_attribution[
+                    "reconstruction_unexplained_variance_percent"
+                ]
+            ),
             "durbin_watson": getattr(ssa, "_durbin_watson", None),
             "variance_change_points": ssa.get_variance_change_points(),
             "variance_change_point_timestamps": ssa.get_variance_change_point_timestamps(),
-            "variance_attribution": ssa.get_variance_attribution(),
+            "variance_attribution": variance_attribution,
             "process_analysis": ssa.get_process_analysis().to_dict(),
         }
 

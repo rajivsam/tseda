@@ -1,6 +1,6 @@
 [project]
 name = "tseda"
-version = "4.0.0"
+version = "4.0.1"
 description = "A package for exploration of regularly sampled time series."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -59,6 +59,12 @@ docs = [
 [project.scripts]
 tseda = "tseda.user_interface.ts_analyze_ui:main"
 bump-version = "tseda.bump_version:main"
+
+[tool.pytest.ini_options]
+addopts = "-m 'not publication'"
+markers = [
+  "publication: publication-only benchmarks and simulation studies",
+]
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]
