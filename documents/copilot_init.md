@@ -1,6 +1,6 @@
 # tseda Copilot Initialization
 
-This repository implements `tseda` 5.0.0, a Python package for analyst-guided time-series assessment, SSA decomposition, diagnostics, and evidence capture. It supports both a notebook API and a Dash UI.
+This repository implements `tseda` 5.1.0, a Python package for analyst-guided time-series assessment, SSA decomposition, diagnostics, and evidence capture. It supports both a notebook API and a Dash UI.
 
 ## Primary context
 
@@ -19,16 +19,19 @@ Process assessment is a fast exploratory route, not a proof of a particular tren
 
 The authoritative outcomes are:
 
-- `noise`: Stage 1 finds a diffuse SSA spectrum.
-- `persistence`: the organized spectrum has affirmative stochastic-persistence evidence.
-- `structure`: the spectrum is organized and persistence is not affirmed.
+- `noise`: Stage 1 confirms diffuse SSA behavior with corroborating noise evidence. Noise blocks persistence and structure.
+- `persistence`: the noise test fails and the organized spectrum has affirmative stochastic-persistence evidence. Persistence blocks noise and weak structure.
+- `structure`: Stage 1 is not diffuse noise, persistence is not affirmed, and the input diagnostics are valid. Weak trend, weak periodicity, variance shifts, and irregular organization pass through as structure.
 - `unidentified`: input or diagnostics are invalid, unavailable, or outside the calibrated range.
 
 Runtime classification is deliberately limited to approximately $O(NL^2)$ work:
 
-1. Stage 1 computes one level-series SSA spectrum and evaluates concentration, spectral decay, and leading EOF smoothness.
-2. Stage 2 computes the differenced spectrum and cheap diagnostics: differenced concentration, lag-one autocorrelation, level/trend/differenced ADF, and KPSS.
-3. The final route is emitted without runtime Monte Carlo, rolling-origin forecasting, nonlinear trend fitting, periodic candidate reconstruction, or overlapping chunk aggregation.
+1. Stage 1 runs the diffuse-noise test first. It requires corroborating evidence for low leading concentration, rough leading EOF, low lag-one autocorrelation, weak trend fit, stationary level/difference behavior, and no strong periodic or split-half variance structure.
+2. Stage 2 runs only after noise is rejected. It evaluates the differenced spectrum and cheap diagnostics: differenced concentration, lag-one autocorrelation, level/trend/differenced ADF, and KPSS.
+3. Persistence requires affirmative configured persistence evidence. Otherwise valid organized series route to `structure`; weak structure is a fallback, not a noise or persistence rejection criterion.
+4. The final route is emitted without runtime Monte Carlo, rolling-origin forecasting, nonlinear trend fitting, periodic candidate reconstruction, or overlapping chunk aggregation.
+
+See [process_assessment.md](process_assessment.md) for the exact evidence and routing contract.
 
 Periodicity is downstream. A basic process result must not verify periods or populate periodic grouping merely because the series is called `structure`. When grouping or period reporting is requested, the caller must explicitly use periodic verification. The downstream verifier applies the configured minimum complete-cycle rule, currently under `process_periodicity.min_complete_cycles`.
 
@@ -72,6 +75,7 @@ A suitable process route can still fail downstream grouping or reconstruction. D
 - Keep thresholds and heuristic settings in YAML.
 - Preserve UI/notebook parity and the shared evidence schema.
 - Add focused package tests under [tests/](../tests/) for production behavior.
+- Keep deterministic hand-picked classifier tests in `tests/test_process_diagnostics.py` for fixed-seed noise, persistence, weak trend, weak periodicity, and variance-shift routing.
 - Do not add inline simulation workloads, Monte Carlo studies, or publication benchmarks to the normal pytest suite.
 - Simulation and publication benchmark checks are separate workflows and may use the `publication` pytest marker or the standalone simulation runner.
 - Treat process assessment, grouping, and reconstruction as separate contracts when changing tests or metrics.
@@ -97,10 +101,10 @@ Do not run `experiments/run_simulation_study.py` as part of normal package tests
 
 ## Release and version checks
 
-The release version is 5.0.0. Keep these values synchronized whenever releasing:
+The release version is 5.1.0. Keep these values synchronized whenever releasing:
 
-- `pyproject.toml` project version: `5.0.0`
-- `src/tseda/__init__.py` package `__version__`: `5.0.0`
+- `pyproject.toml` project version: `5.1.0`
+- `src/tseda/__init__.py` package `__version__`: `5.1.0`
 
 Before publishing:
 
@@ -127,6 +131,6 @@ Grounding simulations evaluate classifier power and false-positive rates; they a
 
 ## Ready status
 
-The repository is initialized with the 5.0.0 process-assessment contract and the separation between package tests, downstream periodic analysis, and publication simulation.
+The repository is initialized with the 5.1.0 process-assessment contract: dedicated diffuse-noise evidence, affirmative stochastic-persistence evidence, structure fallback, and separate package versus publication-simulation testing.
 
 Status: standing by.
