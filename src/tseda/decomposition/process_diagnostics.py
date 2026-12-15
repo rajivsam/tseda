@@ -531,6 +531,65 @@ def _safe_kpss(values: np.ndarray) -> float | None:
         return None
 
 
+def _is_diffuse_noise(
+    *,
+    level_top_one_ratio: float,
+    leading_eof_smoothness: float | None,
+    level_trend_r_squared: float | None,
+    lag_one: float | None,
+    adf_level_pvalue: float | None,
+    adf_difference_pvalue: float | None,
+    kpss_level_pvalue: float | None,
+) -> tuple[bool, dict[str, bool], float]:
+    """Test the diffuse-noise hypothesis with corroborating evidence."""
+    adf_alpha = float(ConfigurationManager.get("process_classification.adf_alpha", 0.05))
+    kpss_alpha = float(ConfigurationManager.get("process_classification.kpss_alpha", 0.05))
+
+    max_top_one = float(
+        ConfigurationManager.get("process_classification.diffuse_noise.max_top_one_ratio", 0.30)
+    )
+    min_eof_smoothness = float(
+        ConfigurationManager.get("process_classification.diffuse_noise.min_eof_smoothness", 0.05)
+    )
+    max_lag_one = float(
+        ConfigurationManager.get("process_classification.diffuse_noise.max_lag_one", 0.40)
+    )
+    max_trend_r_squared = float(
+        ConfigurationManager.get("process_classification.diffuse_noise.max_trend_r_squared", 0.20)
+    )
+    min_evidence_count = int(
+        ConfigurationManager.get("process_classification.diffuse_noise.min_evidence_count", 5)
+    )
+
+    checks = {
+        "low_leading_concentration": level_top_one_ratio <= max_top_one,
+        "rough_leading_eof": (
+            leading_eof_smoothness is not None
+            and leading_eof_smoothness >= min_eof_smoothness
+        ),
+        "low_lag_one": abs(lag_one) <= max_lag_one if lag_one is not None else False,
+        "weak_linear_trend": (
+            level_trend_r_squared is not None
+            and level_trend_r_squared <= max_trend_r_squared
+        ),
+        "level_stationary": (
+            adf_level_pvalue is not None
+            and adf_level_pvalue <= adf_alpha
+        ),
+        "difference_stationary": (
+            adf_difference_pvalue is not None
+            and adf_difference_pvalue <= adf_alpha
+        ),
+        "kpss_not_persistent": (
+            kpss_level_pvalue is not None
+            and kpss_level_pvalue > kpss_alpha
+        ),
+    }
+    passed = sum(checks.values())
+    confidence = min(1.0, float(passed) / float(max(1, len(checks))))
+    return passed >= min_evidence_count, checks, confidence
+
+
 def _contiguous_runs(series: pd.Series) -> list[pd.Series]:
     """Return contiguous cadence runs without interpolating source gaps."""
     if not isinstance(series.index, pd.DatetimeIndex) or len(series) < 3:
@@ -1180,10 +1239,70 @@ def analyze_process(
             )
         )
     )
-    if top_k_ratio < float(ConfigurationManager.get("suitability_check.min_explained_variance", 0.40)):
+    diffuse_noise_supported, noise_checks, noise_confidence = _is_diffuse_noise(
+        level_top_one_ratio=float(ratios[0]),
+        leading_eof_smoothness=eof_smoothness,
+        level_trend_r_squared=evidence.level_trend_r_squared,
+        lag_one=lag_one,
+        adf_level_pvalue=adf_level,
+        adf_difference_pvalue=adf_difference,
+        kpss_level_pvalue=kpss_level,
+    )
+    high_persistence_lag = float(
+        ConfigurationManager.get("process_classification.high_persistence_lag_one", 0.55)
+    )
+    unit_root_like = (
+        adf_level is not None
+        and adf_difference is not None
+        and adf_level > adf_alpha
+        and adf_difference <= adf_alpha
+    )
+    high_lag_persistence = lag_one is not None and lag_one >= 0.50
+    if unit_root_like or high_lag_persistence:
+        diffuse_noise_supported = False
+        evidence.notes.append("diffuse_noise_veto=persistence_evidence")
+    strong_periodic_structure = (
+        dominant_period is not None
+        and dominant_strength >= float(
+            ConfigurationManager.get(
+                "process_classification.diffuse_noise.min_periodic_strength",
+                0.30,
+            )
+        )
+        and n / dominant_period >= float(
+            ConfigurationManager.get("process_periodicity.min_complete_cycles", 5.0)
+        )
+    )
+    if strong_periodic_structure:
+        diffuse_noise_supported = False
+        evidence.notes.append("diffuse_noise_veto=periodic_organization")
+
+    split = n // 2
+    variance_ratio = (
+        float(np.var(values[:split]) / np.var(values[split:]))
+        if split > 0
+        and split < n
+        and float(np.var(values[split:])) > np.finfo(float).eps
+        else 1.0
+    )
+    variance_ratio_fold = max(variance_ratio, 1.0 / variance_ratio)
+    min_variance_ratio = float(
+        ConfigurationManager.get(
+            "process_classification.diffuse_noise.min_variance_ratio",
+            2.25,
+        )
+    )
+    if variance_ratio_fold >= min_variance_ratio:
+        diffuse_noise_supported = False
+        evidence.notes.append("diffuse_noise_veto=variance_shift")
+    if diffuse_noise_supported:
         label = "diffuse_noise"
         subtype = None
-        confidence = 0.9
+        confidence = noise_confidence
+        passed_noise_checks = ",".join(
+            name for name, passed in noise_checks.items() if passed
+        )
+        evidence.notes.append(f"diffuse_noise_checks={passed_noise_checks}")
     elif periodic_components and persistence_supported and mixed_trend_supported:
         label = "mixed"
         subtype = "persistent_with_periodicity"

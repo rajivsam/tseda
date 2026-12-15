@@ -13,19 +13,123 @@ from tseda.decomposition.process_guidance import (
 from tseda.notebook_api import NotebookThreeStepAPI, load_series_from_csv
 
 
-def test_white_noise_is_classified_as_diffuse_noise():
-    rng = np.random.default_rng(42)
-    series = pd.Series(
-        rng.standard_normal(240),
-        index=pd.date_range("2024-01-01", periods=240, freq="h"),
+@pytest.mark.parametrize(("generator", "parameter", "sample_count"), [
+    ("white", None, 60),
+    ("white", None, 400),
+    ("ar1_noise", 0.1, 60),
+    ("ar1_noise", 0.3, 400),
+    ("ma1_noise", 0.1, 60),
+    ("ma1_noise", 0.3, 400),
+])
+def test_hand_picked_noise_contract(generator, parameter, sample_count):
+    rng = np.random.default_rng(20261216 + sample_count)
+    innovations = rng.standard_normal(sample_count + (1 if generator == "ma1_noise" else 0))
+    if generator == "white":
+        values = innovations[:sample_count]
+    elif generator == "ar1_noise":
+        values = np.empty(sample_count)
+        values[0] = innovations[0] / np.sqrt(1.0 - parameter**2)
+        for index in range(1, sample_count):
+            values[index] = parameter * values[index - 1] + innovations[index]
+    else:
+        values = innovations[1:] + parameter * innovations[:-1]
+
+    result = analyze_process(
+        pd.Series(values, index=pd.date_range("2024-01-01", periods=sample_count, freq="D")),
+        window=10,
+        scope="full_series",
     )
 
-    result = analyze_process(series, window=24, scope="full_series")
+    assert result.process_classification.label == "noise"
+
+
+@pytest.mark.parametrize(("generator", "expected"), [
+    ("random_walk", "persistence"),
+    ("persistent_ar", "persistence"),
+    ("weak_trend", "structure"),
+    ("weak_periodicity", "structure"),
+    ("variance_shift", "structure"),
+])
+def test_hand_picked_persistence_and_structure_contract(generator, expected):
+    rng = np.random.default_rng(20261216)
+    sample_count = 240
+    time = np.arange(sample_count, dtype=float)
+
+    if generator == "random_walk":
+        values = np.cumsum(rng.standard_normal(sample_count))
+    elif generator == "persistent_ar":
+        innovations = rng.standard_normal(sample_count)
+        values = np.empty(sample_count)
+        values[0] = innovations[0] / np.sqrt(1.0 - 0.8**2)
+        for index in range(1, sample_count):
+            values[index] = 0.8 * values[index - 1] + innovations[index]
+    elif generator == "weak_trend":
+        trend = 0.15 * time
+        values = trend + rng.standard_normal(sample_count) * np.std(trend)
+    elif generator == "weak_periodicity":
+        period = 7.0
+        seasonality = 1.5 * np.sin(2.0 * np.pi * time / period)
+        values = seasonality + rng.standard_normal(sample_count) * np.std(seasonality)
+    else:
+        trend = 2.0 / (1.0 + np.exp(-np.linspace(-3.0, 3.0, sample_count)))
+        noise_scale = np.where(time < sample_count // 2, 0.5, 2.0)
+        values = trend + rng.standard_normal(sample_count) * np.std(trend) * noise_scale
+
+    result = analyze_process(
+        pd.Series(values, index=pd.date_range("2024-01-01", periods=sample_count, freq="D")),
+        window=10,
+        scope="full_series",
+    )
+
+    assert result.process_classification.label == expected
+
+
+@pytest.mark.parametrize("sample_count", [60, 150, 240, 400])
+@pytest.mark.parametrize("cadence", ["D", "h"])
+def test_white_noise_is_classified_as_diffuse_noise(sample_count, cadence):
+    rng = np.random.default_rng(42 + sample_count)
+    window = 24 if cadence == "h" else 10
+    series = pd.Series(
+        rng.standard_normal(sample_count),
+        index=pd.date_range("2024-01-01", periods=sample_count, freq=cadence),
+    )
+
+    result = analyze_process(series, window=window, scope="full_series")
 
     assert result.process_classification.label == "noise"
     assert result.process_classification.legacy_label == "diffuse_noise"
     assert result.decomposition_suitability.status == "unsuitable"
     assert result.periodic_components == []
+
+
+@pytest.mark.parametrize(("model", "parameter"), [
+    ("ar1", 0.1),
+    ("ar1", 0.2),
+    ("ar1", 0.3),
+    ("ma1", 0.1),
+    ("ma1", 0.2),
+    ("ma1", 0.3),
+])
+@pytest.mark.parametrize("sample_count", [60, 150, 400])
+def test_finite_memory_noise_is_diffuse(model, parameter, sample_count):
+    rng = np.random.default_rng(20261216 + sample_count + int(parameter * 10))
+    innovations = rng.standard_normal(sample_count + (1 if model == "ma1" else 0))
+    if model == "ar1":
+        values = np.empty(sample_count)
+        values[0] = innovations[0] / np.sqrt(1.0 - parameter**2)
+        for index in range(1, sample_count):
+            values[index] = parameter * values[index - 1] + innovations[index]
+    else:
+        values = innovations[1:] + parameter * innovations[:-1]
+
+    result = analyze_process(
+        pd.Series(values, index=pd.date_range("2024-01-01", periods=sample_count, freq="D")),
+        window=10,
+        scope="full_series",
+    )
+
+    assert result.process_classification.label == "noise"
+    assert result.process_classification.legacy_label == "diffuse_noise"
 
 
 def test_random_walk_is_persistent_and_never_seasonal():
@@ -91,6 +195,23 @@ def test_noisy_logistic_trend_is_structure(sample_count):
     assert result.decomposition_suitability.status == "suitable"
     assert result.periodic_components == []
     assert result.persistent_components == []
+
+
+@pytest.mark.parametrize("sample_count", [60, 150, 400])
+def test_variance_shift_is_structure_not_noise(sample_count):
+    rng = np.random.default_rng(20261216 + sample_count)
+    time = np.arange(sample_count, dtype=float)
+    trend = 2.0 / (1.0 + np.exp(-np.linspace(-3.0, 3.0, sample_count)))
+    noise_scale = np.where(time < sample_count // 2, 0.5, 2.0)
+    values = trend + rng.standard_normal(sample_count) * np.std(trend) * noise_scale
+
+    result = analyze_process(
+        pd.Series(values, index=pd.date_range("2024-01-01", periods=sample_count, freq="D")),
+        window=10,
+        scope="full_series",
+    )
+
+    assert result.process_classification.label == "structure"
 
 
 def test_drifted_random_walk_is_stopped_or_qualified():

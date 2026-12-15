@@ -313,6 +313,14 @@ suitability_check:
 # ============================================================================
 process_classification:
   min_spectrum_tail: 3
+  diffuse_noise:
+    max_top_one_ratio: 0.30
+    min_eof_smoothness: 0.05
+    max_lag_one: 0.40
+    max_trend_r_squared: 0.20
+    min_periodic_strength: 0.30
+    min_variance_ratio: 2.25
+    min_evidence_count: 5
   power_law_slope_target: -2.0
   power_law_fit_min: 0.90
   eof_smoothness_max: 0.02

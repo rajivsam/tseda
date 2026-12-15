@@ -27,29 +27,38 @@ The assessment returns exactly one outcome:
 
 ## Two-Stage Runtime Method
 
-### Stage 1: Organization Screen
+### Stage 1: Noise and Organization Screen
 
-Compute one level-series SSA decomposition and evaluate:
+Compute one level-series SSA decomposition and evaluate the diffuse-noise hypothesis first:
 
-- leading eigenvalue share;
-- top-$k$ concentration;
-- spectral decay slope and fit;
-- leading EOF smoothness.
+- leading eigenvalue share at or below the configured noise limit;
+- leading EOF that is sufficiently rough rather than smooth;
+- absolute lag-one autocorrelation at or below the configured noise limit;
+- weak linear trend fit;
+- stationary level behavior by ADF;
+- stationary differenced behavior by ADF;
+- KPSS level behavior that does not indicate persistence;
+- no strong complete-cycle periodic organization; and
+- no strong split-half variance shift.
+
+Noise is affirmative only when the configured minimum number of these checks passes. The thresholds are process-classification settings under `process_classification.diffuse_noise` and are separate from decomposition suitability settings. Diffuse noise does not require a Monte Carlo test or periodic verification.
 
 ```text
-if spectrum is diffuse:
-    return noise
-else if input is invalid or outside calibration:
+if input is invalid or outside calibration:
     return unidentified
+else if minimum diffuse-noise evidence passes:
+    return noise
 else:
     continue to Stage 2
 ```
 
-Stage 1 decides only whether organized low-frequency behavior exists. It runs at the selected SSA window; nearby-window and periodic stability checks belong to downstream analysis.
+The `noise` route blocks both persistence and structure. Its evidence is recorded as `diffuse_noise_checks` in diagnostics. Incomplete or contradictory evidence does not become either route; it continues to Stage 2.
+
+Stage 1 may not use the legacy decomposition suitability concentration threshold to decide process identity. It runs at the selected SSA window, while nearby-window stability and periodic verification remain downstream checks.
 
 ### Stage 2: Affirmative Persistence Screen
 
-Compute the first-difference SSA spectrum and cheap diagnostics:
+Run only after the noise test fails. Compute the first-difference SSA spectrum and cheap diagnostics:
 
 - concentration after differencing;
 - lag-one autocorrelation;
@@ -58,18 +67,23 @@ Compute the first-difference SSA spectrum and cheap diagnostics:
 - ADF after differencing;
 - KPSS in levels.
 
-Apply the configured rule for random-walk-like, drifted-random-walk, and high-persistence AR evidence.
+Persistence is affirmative only for the configured high-persistence pattern. The current rule requires either:
+
+- a persistence score of at least 5 from leading concentration, spectral decay, EOF smoothness, diffuse differenced concentration, level/difference ADF behavior, and KPSS behavior; or
+- stationary-high-persistence evidence combining high lag-one autocorrelation with low differenced concentration.
 
 ```text
-if affirmative stochastic persistence is supported:
-    return persistence
-else if required diagnostics are invalid or unavailable:
+if diffuse-noise evidence is affirmative:
+    return noise
+else if all required persistence diagnostics are unavailable:
     return unidentified
+else if affirmative stochastic-persistence evidence is supported:
+    return persistence
 else:
     return structure
 ```
 
-This is an asymmetric screen. `structure` means that the observed spectrum is organized and the calibrated persistence rule was not affirmative. It is not proof of a particular deterministic data-generating process.
+This is an asymmetric screen. Noise and weak structure are blocked from persistence unless they satisfy the affirmative persistence criteria. `structure` is the valid fallback for an organized spectrum whose persistence evidence is not affirmative. It is not proof of a particular deterministic data-generating process.
 
 ## Downstream Analysis
 
