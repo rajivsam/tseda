@@ -1,10 +1,10 @@
 """Kaggle dataset download helper using the Kaggle public API."""
 
-import os
-from kaggle.api.kaggle_api_extended import KaggleApi
-from dotenv import load_dotenv
-from sys import exit
 from pathlib import Path
+from sys import exit
+
+from dotenv import load_dotenv
+
 
 def download_kaggle_dataset(dataset_slug: str, download_path: str) -> None:
     """Download and unzip a Kaggle dataset to a local directory.
@@ -22,7 +22,9 @@ def download_kaggle_dataset(dataset_slug: str, download_path: str) -> None:
     if not path.is_dir():
         print("Directory does not exist or is not valid., please check the path and try again.")
         exit(1)
-    
+
+    from kaggle.api.kaggle_api_extended import KaggleApi
+
     load_dotenv()  # Load environment variables from .env file
     api = KaggleApi()
     api.authenticate()

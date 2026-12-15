@@ -22,7 +22,7 @@ copyright = "2026, tseda contributors"
 try:
     from tseda import __version__ as release
 except Exception:  # pragma: no cover - docs fallback
-    release = "4.0.0"
+    release = "5.0.0"
 
 version = release
 
