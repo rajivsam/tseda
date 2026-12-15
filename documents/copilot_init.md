@@ -1,95 +1,132 @@
 # tseda Copilot Initialization
 
-This repository implements `tseda`, a Python package for analyst-guided time series decomposition, diagnostics, and signal validation. It combines a notebook API, a Dash UI, and configuration-driven heuristics for segment-aware analysis.
+This repository implements `tseda` 5.0.0, a Python package for analyst-guided time-series assessment, SSA decomposition, diagnostics, and evidence capture. It supports both a notebook API and a Dash UI.
 
-## Project context
+## Primary context
 
-A useful framing for the repo is that `tseda` is an aid for the cold-start problem in time-series analysis: when an analyst is faced with a new or unfamiliar series, the first challenge is deciding where to begin, which regime to inspect, what window to use, and which components are trustworthy enough to build upon. `tseda` helps reduce that startup burden by guiding the analyst through a structured decomposition workflow.
+Read the repository documents before changing behavior:
 
-Use these files as the primary sources of project context before making changes:
+- [README.md](../README.md) — package workflow and public behavior
+- [process_assessment.md](process_assessment.md) — current two-stage process classifier
+- [ARCHITECTURE.md](ARCHITECTURE.md) — architecture and ownership boundaries
+- [PRODUCT.md](PRODUCT.md) — intended user value
+- [CONTRIBUTING.md](CONTRIBUTING.md) — contribution and validation conventions
+- [.github/copilot-instructions.md](../.github/copilot-instructions.md) — repository-specific agent guidance
 
-- [README.md](../README.md) — package overview, installation, and quick-start usage
-- [PRODUCT.md](PRODUCT.md) — product goals and value proposition
-- [ARCHITECTURE.md](ARCHITECTURE.md) — system architecture and design principles
-- [CONTRIBUTING.md](CONTRIBUTING.md) — contributor workflow and expectations
-- [.github/copilot-instructions.md](../.github/copilot-instructions.md) — repo-specific AI guidance
+## Current process assessment
 
-## Working conventions
+Process assessment is a fast exploratory route, not a proof of a particular trend or periodic data-generating process.
 
-- Run Python commands with `PYTHONPATH=src` when working from the repo root.
-- Keep edits within the repository root unless the user explicitly requests otherwise.
-- Follow the existing `src/tseda` package layout instead of creating ad hoc modules.
-- Add or update tests under [tests/](../tests/) when behavior changes.
-- Treat threshold and heuristic settings in [src/tseda/config/tseda_config.yaml](../src/tseda/config/tseda_config.yaml) as the configuration source of truth.
+The authoritative outcomes are:
+
+- `noise`: Stage 1 finds a diffuse SSA spectrum.
+- `persistence`: the organized spectrum has affirmative stochastic-persistence evidence.
+- `structure`: the spectrum is organized and persistence is not affirmed.
+- `unidentified`: input or diagnostics are invalid, unavailable, or outside the calibrated range.
+
+Runtime classification is deliberately limited to approximately $O(NL^2)$ work:
+
+1. Stage 1 computes one level-series SSA spectrum and evaluates concentration, spectral decay, and leading EOF smoothness.
+2. Stage 2 computes the differenced spectrum and cheap diagnostics: differenced concentration, lag-one autocorrelation, level/trend/differenced ADF, and KPSS.
+3. The final route is emitted without runtime Monte Carlo, rolling-origin forecasting, nonlinear trend fitting, periodic candidate reconstruction, or overlapping chunk aggregation.
+
+Periodicity is downstream. A basic process result must not verify periods or populate periodic grouping merely because the series is called `structure`. When grouping or period reporting is requested, the caller must explicitly use periodic verification. The downstream verifier applies the configured minimum complete-cycle rule, currently under `process_periodicity.min_complete_cycles`.
+
+A `structure` label means only:
+
+> The spectrum is organized and the calibrated Stage 2 rule did not affirm stochastic persistence.
+
+Do not describe this as proof of a deterministic trend or periodic component. Downstream SSA grouping determines retained Trend, Seasonality, and Noise groups separately.
+
+## Separation of concerns
+
+Keep these outputs distinct:
+
+- process outcome: `noise`, `persistence`, `structure`, or `unidentified`;
+- decomposition suitability;
+- verified periodic components;
+- automatic grouping success;
+- reconstruction and residual quality;
+- evidence decision state: `proceed`, `stop`, `qualify`, or `failure`.
+
+A suitable process route can still fail downstream grouping or reconstruction. Do not combine those outcomes in one unqualified metric.
 
 ## Package map
 
 - Main package: [src/tseda/](../src/tseda/)
+- Process classifier: [src/tseda/decomposition/process_diagnostics.py](../src/tseda/decomposition/process_diagnostics.py)
+- SSA grouping and downstream periodic verification: [src/tseda/decomposition/ssa_decomposition.py](../src/tseda/decomposition/ssa_decomposition.py)
 - Notebook workflow: [src/tseda/notebook_api.py](../src/tseda/notebook_api.py)
-- Evidence record construction and validation: [src/tseda/evidence_capture.py](../src/tseda/evidence_capture.py)
-- KMDS persistence adapter: [src/tseda/data_writers/kmds_writer.py](../src/tseda/data_writers/kmds_writer.py)
-- KMDS read/export compatibility: [src/tseda/dataloader/kmds_data_loader.py](../src/tseda/dataloader/kmds_data_loader.py)
-- UI entrypoint: [src/tseda/user_interface/ts_analyze_ui.py](../src/tseda/user_interface/ts_analyze_ui.py)
-- Documentation: [documents/](./), including the [Sphinx and user guides](docs/)
-- Tests: [tests/](../tests/)
+- Shared evidence model: [src/tseda/evidence_capture.py](../src/tseda/evidence_capture.py)
+- KMDS persistence: [src/tseda/data_writers/kmds_writer.py](../src/tseda/data_writers/kmds_writer.py)
+- KMDS compatibility: [src/tseda/dataloader/kmds_data_loader.py](../src/tseda/dataloader/kmds_data_loader.py)
+- Dash entrypoint: [src/tseda/user_interface/ts_analyze_ui.py](../src/tseda/user_interface/ts_analyze_ui.py)
+- Configuration: [src/tseda/config/tseda_config.yaml](../src/tseda/config/tseda_config.yaml)
+- Package tests: [tests/](../tests/)
+- Separate publication simulation runner: [experiments/run_simulation_study.py](../experiments/run_simulation_study.py)
 
-## Typical validation commands
+## Working conventions
+
+- Use `PYTHONPATH=src` for local Python commands and tests.
+- Keep edits inside the repository unless explicitly requested.
+- Keep thresholds and heuristic settings in YAML.
+- Preserve UI/notebook parity and the shared evidence schema.
+- Add focused package tests under [tests/](../tests/) for production behavior.
+- Do not add inline simulation workloads, Monte Carlo studies, or publication benchmarks to the normal pytest suite.
+- Simulation and publication benchmark checks are separate workflows and may use the `publication` pytest marker or the standalone simulation runner.
+- Treat process assessment, grouping, and reconstruction as separate contracts when changing tests or metrics.
+
+## Testing
+
+Normal package validation:
 
 ```bash
-PYTHONPATH=src pytest -q
+PYTHONPATH=src pytest -q -m 'not publication'
 ```
 
-For narrower validation:
+Focused validation:
 
 ```bash
-PYTHONPATH=src pytest tests/test_notebook_api.py -q
-PYTHONPATH=src pytest tests/test_ssa_decomposition.py -q
-PYTHONPATH=src pytest tests/test_evidence_capture.py -q
-PYTHONPATH=src pytest tests/test_comprehensive_dataset.py -q
+PYTHONPATH=src pytest -q tests/test_process_diagnostics.py
+PYTHONPATH=src pytest -q tests/test_notebook_api.py
+PYTHONPATH=src pytest -q tests/test_evidence_capture.py
+PYTHONPATH=src pytest -q tests/test_ssa_decomposition.py
 ```
 
-## Design principles
+Do not run `experiments/run_simulation_study.py` as part of normal package tests. Run it explicitly for publication or calibration work and keep its results separate from package-test pass/fail status.
 
-- UI and notebook parity: features should be available in both the Dash UI and Python API.
-- Configuration-first behavior: heuristic thresholds live in YAML, not hard-coded.
-- Segment-aware analysis: the selected regime is the analytical target while the full series remains context.
-- Separation of concerns: UI wiring stays separate from decomposition and diagnostics logic.
-- Test-backed change requests: prefer small, validated updates aligned with existing architecture.
-- Explicit evidence capture: analyses must not silently mutate KMDS; the analyst must request a save.
-- Shared evidence model: Dash and notebook workflows must use the same schema builder and validation path.
-- Atomic audit writes: KMDS updates must preserve the previous knowledge base if persistence fails.
-- Privacy-safe provenance: evidence records must not store local paths, credentials, tokens, or raw secrets.
+## Release and version checks
 
-## Evidence-capture interfaces
+The release version is 5.0.0. Keep these values synchronized whenever releasing:
 
-The canonical evidence schema is versioned independently of the package version.
-Each record includes input validation, effective configuration, segmentation,
-process assessment, decision state, decomposition evidence, analyst context,
-recommendations, warnings/errors, and software provenance.
+- `pyproject.toml` project version: `5.0.0`
+- `src/tseda/__init__.py` package `__version__`: `5.0.0`
 
-Notebook callers use:
+Before publishing:
 
-- `NotebookThreeStepAPI.build_evidence_record(...)`
-- `NotebookThreeStepAPI.validate_evidence_record(...)`
-- `NotebookThreeStepAPI.serialize_evidence_record(...)`
-- `NotebookThreeStepAPI.save_evidence_record(...)`
+```bash
+PYTHONPATH=src pytest -q -m 'not publication'
+python -m build
+twine check dist/*
+PYTHONPATH=src sphinx-build -W -b html documents/docs/source /tmp/tseda-docs
+```
 
-Decision states are exactly `proceed`, `stop`, `qualify`, or `failure`. Invalid
-input must produce a failure record and must not include a process
-classification. Dash capture is implemented through the same builder and
-KMDS adapter so equivalent in-memory states produce equivalent structured
-payloads.
+The `dist/` directory must contain only the intended release artifacts. Run the wheel smoke test after building to verify packaged version, configuration, and example data imports. All package subdirectories containing Python modules must have `__init__.py` so they are included in the wheel.
 
-The KMDS writer stores the canonical JSON in an exploratory observation's
-`finding` field and preserves existing plain-text findings as
-`legacy_unstructured` during load/export.
+## Evidence capture
 
-## Implementation guidance
+The evidence schema is versioned independently from the package version. Records include input validation, configuration, segmentation, process assessment, decision state, downstream decomposition evidence, analyst context, recommendations, warnings, and provenance.
 
-Use the repository docs as the primary context before editing code. Prefer a minimal, test-backed change that follows the package's existing interface and modular boundaries. Evidence-related changes must cover the benchmark and simulation paths, not only isolated unit fixtures.
+Decision states are exactly `proceed`, `stop`, `qualify`, or `failure`. Invalid input produces a failure record without a process classification. Dash and notebook capture must use the same builder and validation path.
+
+KMDS writes are explicit and atomic. The writer preserves existing plain-text findings as `legacy_unstructured` during compatibility load/export and must not persist credentials, local paths, tokens, or raw secrets.
+
+## Calibration guidance
+
+Grounding simulations evaluate classifier power and false-positive rates; they are not runtime steps. Report Stage 1 retention, Stage 2 conditional rates, end-to-end pipeline rates, uncertainty intervals, and application-specific class prevalence. Results from one process mix are not universal and should not be represented as such.
 
 ## Ready status
 
-This initialization file is ready for the next session. The repo is prepared to continue work in a focused, repo-aware manner.
+The repository is initialized with the 5.0.0 process-assessment contract and the separation between package tests, downstream periodic analysis, and publication simulation.
 
 Status: standing by.
