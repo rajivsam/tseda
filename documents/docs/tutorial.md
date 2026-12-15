@@ -163,8 +163,8 @@ api.set_grouping(grouping=grouping)
 eigen_fig  = api.get_eigen_plot()
 recon_fig  = api.get_reconstruction_plot()
 cp_fig     = api.get_change_point_plot()
-process = api.get_process_analysis()
-monte_carlo_process = api.get_process_analysis(run_monte_carlo=True)
+process = api.get_process_analysis()  # fast routing; grouping above supplies verified periods downstream
+monte_carlo_process = api.get_process_analysis(run_monte_carlo=True)  # optional diagnostic
 scope_process = api.get_process_analyses_by_scope()
 variance_cp = api.get_variance_change_points()
 variance_cp_times = api.get_variance_change_point_timestamps()
@@ -394,7 +394,7 @@ series = load_series_from_csv("path/to/file.csv", timestamp_col=0, value_col=1)
 | `suggest_grouping_with_window_autotune()` | `GroupingAutoTuneResult` | Retries with doubled windows |
 | `set_grouping(grouping)` | `None` | Apply a custom or suggested grouping |
 | `get_reconstruction_plot()` | `go.Figure` | Requires grouping to be set |
-| `get_process_analysis(run_monte_carlo=True)` | `dict` | Process class, verified periods, persistence evidence, suitability, and optional Monte Carlo null percentile |
+| `get_process_analysis(run_monte_carlo=True)` | `dict` | Fast process route, suitability, evidence, and optional Monte Carlo null percentile; verified periods are populated by downstream grouping |
 | `get_process_analyses_by_scope()` | `dict` | Independent full-series and active-regime classifications |
 | `get_change_points()` | `dict[str, list[int]]` | Trend, seasonal, phase, and residual-variance change points |
 | `get_variance_change_points()` | `list[int]` | Residual-variance PELT change-point indices |

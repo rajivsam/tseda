@@ -603,15 +603,15 @@ def _decision_payload(
     classification = active.get("process_classification") or {}
     status = suitability.get("status")
     reason = str(suitability.get("reason") or "Process evidence was evaluated.")
-    label = str(classification.get("label") or "indeterminate")
+    label = str(classification.get("label") or "unidentified")
 
-    if label in {"stochastic_persistence", "diffuse_noise"}:
+    if label in {"persistence", "noise", "stochastic_persistence", "diffuse_noise"}:
         state = "stop"
         codes = ["process_class_requires_non_deterministic_model", f"process_class_{label}"]
     elif status == "unsuitable":
         state = "stop"
         codes = ["decomposition_unsuitable", f"process_class_{label}"]
-    elif status == "indeterminate" or label == "indeterminate":
+    elif status == "indeterminate" or label in {"unidentified", "indeterminate"}:
         state = "qualify"
         codes = ["insufficient_or_contradictory_evidence"]
     elif status == "suitable":
@@ -696,7 +696,9 @@ def _decomposition_payload(
         "selected_residual_rank": len(grouping_payload.get("Noise", [])),
         "grouping_assignments": grouping_payload,
         "period_discovery": (
-            ssa_object.get_process_analysis().to_dict().get("periodic_components", [])
+            ssa_object.get_process_analysis(
+                verify_periodicity=bool(grouping_payload)
+            ).to_dict().get("periodic_components", [])
             if hasattr(ssa_object, "get_process_analysis")
             else []
         ),

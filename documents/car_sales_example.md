@@ -3,7 +3,7 @@
 This example uses the [monthly car sales data](../data/monthly-car-sales.csv). Its
 ground truth is upward trend plus a strong 12-month seasonal cycle. The process
 classifier verifies the annual pair on the full 108-observation series. The final
-24-observation active regime is retained as an indeterminate local view because
+24-observation active regime is retained as an `unidentified` local view because
 it contains only two annual cycles and is too short to confirm the full-series
 periodic structure independently.
 
@@ -31,7 +31,7 @@ Once the signal has been assessed, the next step is decomposition. Using SSA, th
 ![SSA decomposition and reconstruction for the car sales series](../assets/images/car_sales_decomp_1.png)
 
 The decomposition separates long-run trend, the verified annual seasonal pair,
-and residual variation. The short active regime is reported as indeterminate,
+and residual variation. The short active regime is reported as `unidentified`,
 not as contradictory evidence against the full-series 12-month result.
 
 The verification step then checks whether the extracted components behave in a statistically defensible way. A key diagnostic is the relationship between the noise component and the trend-cycle component. If the decomposition is appropriate, the residual noise should not simply mirror the trend-cycle structure. The correlation analysis for this example indicates that the relationship is acceptable, meaning the noise component is not overly redundant with the trend signal.

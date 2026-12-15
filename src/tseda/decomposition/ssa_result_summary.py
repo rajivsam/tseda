@@ -252,13 +252,13 @@ class SSAResultSummary:
         getter = getattr(self._ssa_obj, "get_process_analysis", None)
         if callable(getter):
             analysis = getter()
-            if analysis.process_classification.label == "stochastic_persistence":
+            if analysis.process_classification.label == "persistence":
                 return (
                     "Recommendation: Stop deterministic SSA exploration for this level "
                     "series. "
                     + stochastic_persistence_stop_message()
                 )
-            if analysis.process_classification.label == "diffuse_noise":
+            if analysis.process_classification.label == "noise":
                 return (
                     "Recommendation: Stop deterministic SSA exploration. The spectrum "
                     "is diffuse; investigate a white-noise, ARMA, count, anomaly, or "
@@ -323,7 +323,7 @@ class SSAResultSummary:
         )
         stop_guidance = (
             f" {stochastic_persistence_stop_message()}"
-            if classification.label == "stochastic_persistence"
+            if classification.label == "persistence"
             else ""
         )
         return (

@@ -22,7 +22,8 @@ def test_white_noise_is_classified_as_diffuse_noise():
 
     result = analyze_process(series, window=24, scope="full_series")
 
-    assert result.process_classification.label == "diffuse_noise"
+    assert result.process_classification.label == "noise"
+    assert result.process_classification.legacy_label == "diffuse_noise"
     assert result.decomposition_suitability.status == "unsuitable"
     assert result.periodic_components == []
 
@@ -37,7 +38,8 @@ def test_random_walk_is_persistent_and_never_seasonal():
 
     result = api._ensure_ssa().get_process_analysis()
 
-    assert result.process_classification.label == "stochastic_persistence"
+    assert result.process_classification.label == "persistence"
+    assert result.process_classification.legacy_label == "stochastic_persistence"
     assert result.persistent_components
     assert result.periodic_components == []
     with pytest.raises(ValueError, match="pareidolia"):
@@ -63,7 +65,8 @@ def test_ar1_high_persistence_stops_before_grouping(sample_count, seed):
     suitability = api.get_suitability_result()
     analysis = api._ensure_ssa().get_process_analysis()
 
-    assert analysis.process_classification.label == "stochastic_persistence"
+    assert analysis.process_classification.label == "persistence"
+    assert analysis.process_classification.legacy_label == "stochastic_persistence"
     assert analysis.process_classification.subtype == "high_persistence_ar"
     assert suitability.is_suitable is False
     assert analysis.periodic_components == []
@@ -71,18 +74,23 @@ def test_ar1_high_persistence_stops_before_grouping(sample_count, seed):
         api.suggest_grouping()
 
 
-def test_trend_only_series_is_not_claimed_periodic():
-    t = np.arange(240, dtype=float)
-    trend = 2.0 / (1.0 + np.exp(-np.linspace(-3.0, 3.0, 240)))
+@pytest.mark.parametrize("sample_count", [60, 150, 400])
+def test_noisy_logistic_trend_is_structure(sample_count):
+    rng = np.random.default_rng(20261215 + sample_count)
+    trend = 2.0 / (1.0 + np.exp(-np.linspace(-3.0, 3.0, sample_count)))
+    observed = trend + rng.standard_normal(sample_count) * np.std(trend) / np.sqrt(5.0)
     series = pd.Series(
-        trend,
-        index=pd.date_range("2024-01-01", periods=240, freq="D"),
+        observed,
+        index=pd.date_range("2024-01-01", periods=sample_count, freq="D"),
     )
 
     result = analyze_process(series, window=24, scope="full_series")
 
-    assert result.process_classification.label in {"deterministic_trend", "periodic"}
+    assert result.process_classification.label == "structure"
+    assert result.process_classification.subtype == "deterministic_trend"
+    assert result.decomposition_suitability.status == "suitable"
     assert result.periodic_components == []
+    assert result.persistent_components == []
 
 
 def test_drifted_random_walk_is_stopped_or_qualified():
@@ -96,8 +104,8 @@ def test_drifted_random_walk_is_stopped_or_qualified():
     result = api._ensure_ssa().get_process_analysis(scope="full_series")
 
     assert result.process_classification.label in {
-        "stochastic_persistence",
-        "indeterminate",
+        "persistence",
+        "unidentified",
     }
     assert result.periodic_components == []
     assert result.decomposition_suitability.status in {"unsuitable", "indeterminate"}
@@ -119,7 +127,8 @@ def test_sufficient_adf_lag_keeps_ar1_from_linear_trend_override():
         window=24,
     )
 
-    assert result.process_classification.label == "stochastic_persistence"
+    assert result.process_classification.label == "persistence"
+    assert result.process_classification.legacy_label == "stochastic_persistence"
     assert result.evidence.adf_level_pvalue is not None
     assert result.evidence.adf_level_pvalue > 0.05
 
@@ -138,6 +147,7 @@ def test_rejected_ar1_period_records_persistence_null_reason():
             index=pd.date_range("2024-01-01", periods=len(values), freq="D"),
         ),
         window=5,
+        verify_periodicity=True,
     )
 
     assert result.periodic_components == []
@@ -154,9 +164,15 @@ def test_trend_and_periodic_series_has_verified_pair():
         index=pd.date_range("2024-01-01", periods=240, freq="D"),
     )
 
-    result = analyze_process(series, window=12, scope="full_series")
+    result = analyze_process(
+        series,
+        window=12,
+        scope="full_series",
+        verify_periodicity=True,
+    )
 
-    assert result.process_classification.label == "mixed"
+    assert result.process_classification.label == "structure"
+    assert result.process_classification.legacy_label == "mixed"
     assert len(result.periodic_components) == 1
     component = result.periodic_components[0]
     assert abs(component.period - 12.0) <= 1.5
@@ -170,13 +186,14 @@ def test_goog_benchmark_is_not_classified_as_deterministic_seasonality():
 
     result = api._ensure_ssa().get_process_analysis(scope="full_series")
 
-    assert result.process_classification.label == "stochastic_persistence"
+    assert result.process_classification.label == "persistence"
+    assert result.process_classification.legacy_label == "stochastic_persistence"
     assert result.periodic_components == []
     assert api._ensure_ssa().seasonality_check_heuristic() is False
     suitability = api.get_suitability_result()
     assert suitability.is_suitable is False
     assert suitability.status == "unsuitable"
-    assert suitability.process_class == "stochastic_persistence"
+    assert suitability.process_class == "persistence"
     with pytest.raises(ValueError, match="pareidolia"):
         api.suggest_grouping()
     with pytest.raises(ValueError, match="pareidolia"):
@@ -193,7 +210,8 @@ def test_biomass_trend_override_has_no_persistence_group():
     )
     result = analyze_process(series, window=24, scope="full_series")
 
-    assert result.process_classification.label == "deterministic_trend"
+    assert result.process_classification.label == "structure"
+    assert result.process_classification.legacy_label == "deterministic_trend"
     assert result.persistent_components == []
 
 
@@ -217,10 +235,16 @@ def test_hyndsight_finds_seven_day_period():
     series = load_series_from_csv("data/hyndman_hyndsight_daily_pageviews.csv")
     api = NotebookThreeStepAPI(series, window=5, apply_window_refinement=False)
 
-    result = analyze_process(series, window=5, scope="full_series")
+    result = analyze_process(
+        series,
+        window=5,
+        scope="full_series",
+        verify_periodicity=True,
+    )
     grouping_result = api.suggest_grouping_with_window_autotune()
 
-    assert result.process_classification.label == "periodic"
+    assert result.process_classification.label == "structure"
+    assert result.process_classification.legacy_label == "periodic"
     assert any(abs(component.period - 7.0) <= 0.5 for component in result.periodic_components)
     assert any(component.window >= 7 for component in result.periodic_components)
     assert grouping_result.final_window == 7
@@ -332,7 +356,12 @@ def test_variance_attribution_exposes_all_scales_and_warns_about_separation():
 def test_process_result_is_json_compatible():
     series = load_series_from_csv("data/hyndman_sunspot_monthly_area.csv")
 
-    result = analyze_process(series, window=12, scope="full_series").to_dict()
+    result = analyze_process(
+        series,
+        window=12,
+        scope="full_series",
+        verify_periodicity=True,
+    ).to_dict()
 
     assert result["schema_version"] == "1.0"
     assert result["scope"] == "full_series"

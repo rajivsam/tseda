@@ -30,16 +30,16 @@ DATASETS = [
 ]
 
 GROUND_TRUTH = {
-    "coffee_prices": {"class": "stochastic_persistence"},
-    "trimmed_biomass": {"class": "deterministic_trend"},
-    "monthly_car_sales": {"class": "periodic", "period": 12.0},
-    "uci_air_quality_hourly_co": {"class": "periodic", "period": 24.0},
-    "ticket_resolution_hourly_nyc311": {"class": "periodic", "period": 24.0},
-    "hyndman_arrivals_quarterly_japan": {"class": "periodic", "period": 4.0},
-    "hyndman_goog_daily_close": {"class": "stochastic_persistence"},
-    "hyndman_hyndsight_daily_pageviews": {"class": "periodic", "period": 7.0},
-    "hyndman_sunspot_monthly_area": {"class": "periodic", "period": 132.0},
-    "hyndman_usconsumption_quarterly_consumption": {"class": "stationary_irregular"},
+    "coffee_prices": {"class": "persistence"},
+    "trimmed_biomass": {"class": "structure"},
+    "monthly_car_sales": {"class": "structure", "period": 12.0},
+    "uci_air_quality_hourly_co": {"class": "structure", "period": 24.0},
+    "ticket_resolution_hourly_nyc311": {"class": "structure", "period": 24.0},
+    "hyndman_arrivals_quarterly_japan": {"class": "structure", "period": 4.0},
+    "hyndman_goog_daily_close": {"class": "persistence"},
+    "hyndman_hyndsight_daily_pageviews": {"class": "structure", "period": 7.0},
+    "hyndman_sunspot_monthly_area": {"class": "structure", "period": 132.0},
+    "hyndman_usconsumption_quarterly_consumption": {"class": "structure"},
 }
 
 WHITE_NOISE_CONTROL = ("white_noise_data", Path("data/white_noise_data.csv"))
@@ -126,10 +126,16 @@ def test_comprehensive_dataset_test(tmp_path: Path):
 
         analysis_series = _resolve_ui_analysis_segment(series)
         full_api = NotebookThreeStepAPI(series)
-        full_process = full_api._ensure_ssa().get_process_analysis(scope="full_series")
+        full_process = full_api._ensure_ssa().get_process_analysis(
+            scope="full_series",
+            verify_periodicity=True,
+        )
         api = NotebookThreeStepAPI(analysis_series)
         suitability = api.get_suitability_result()
-        active_process = api._ensure_ssa().get_process_analysis(scope="active_regime")
+        active_process = api._ensure_ssa().get_process_analysis(
+            scope="active_regime",
+            verify_periodicity=True,
+        )
 
         result: dict[str, object] = {
             "dataset": name,
@@ -296,7 +302,7 @@ def test_comprehensive_dataset_test(tmp_path: Path):
         "Expected at least one dataset to fail the suitability gate."
     )
     for row in results:
-        if row["suitability_passed"]:
+        if row["suitability_passed"] and row["trend"] != "n/a":
             assert row["signal_explained"] + row["noise_explained"] == pytest.approx(
                 100.0
             )
@@ -398,7 +404,7 @@ def test_white_noise_negative_control(tmp_path: Path):
     suitability = api.get_suitability_result()
 
     assert len(series) == 720
-    assert full_process.process_classification.label == "diffuse_noise"
+    assert full_process.process_classification.label == "noise"
     assert suitability.is_suitable is False
     assert not full_process.periodic_components
     assert not api.get_grouping()
@@ -465,6 +471,7 @@ def test_white_noise_negative_control(tmp_path: Path):
     )
 
 
+@pytest.mark.publication
 def test_generate_test_dataset_report(tmp_path: Path):
     output_file = tmp_path / "dataset_report.md"
     generated = generate_test_dataset_report(output_file)
@@ -479,21 +486,21 @@ def test_generate_test_dataset_report(tmp_path: Path):
     assert "coffee_prices" in content
     assert "hyndman_goog_daily_close" in content
     assert "| Dataset | Full Process | Active Process | Full Periods | Variance Change-Points | Trend | Seasonality | Persistence | Variance Explained (%) | Noise Variance (%) | Durbin-Watson |" in content
-    assert "| hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | \u2014 | not applicable | rejected | rejected" in content
+    assert "| hyndman_goog_daily_close | persistence | persistence | \u2014 | not applicable | rejected | rejected" in content
     monthly_row = next(
         line for line in content.splitlines() if line.startswith("| monthly_car_sales |")
     )
-    assert "| periodic |" in monthly_row
+    assert "| structure |" in monthly_row
     assert "12.00" in monthly_row
     assert "## Ground-truth due diligence" in content
     assert "## Scope and suitability terminology" in content
     assert "**Active Process**" in content
-    assert "`indeterminate` means" in content
-    assert "## Indeterminate and unsuitable cases in this run" in content
+    assert "`unidentified` means" in content
+    assert "## Unidentified and unsuitable cases in this run" in content
     assert "white_noise_data" not in content
     assert "White-noise negative control" not in content
     assert "| Dataset | Expected Process | Produced Process | Expected Period | Produced Period | Comparison |" in content
-    assert "| hyndman_goog_daily_close | stochastic_persistence | stochastic_persistence | \u2014 | \u2014 | Matches |" in content
+    assert "| hyndman_goog_daily_close | persistence | persistence | \u2014 | \u2014 | Matches |" in content
     goog_row = next(
         line
         for line in content.splitlines()
@@ -502,11 +509,11 @@ def test_generate_test_dataset_report(tmp_path: Path):
     )
     assert "| not applicable | rejected | rejected |" in goog_row
 
-    assert "| monthly_car_sales | periodic | periodic | 12.00 | 12.00 | Matches |" in content
+    assert "| monthly_car_sales | structure | structure | 12.00 | 12.00 | Matches |" in content
     car_row = next(
         line
         for line in content.splitlines()
-        if line.startswith("| monthly_car_sales | periodic |")
+        if line.startswith("| monthly_car_sales | structure |")
     )
     assert "| \u2713 |" in car_row
     assert "pareidolia" in content

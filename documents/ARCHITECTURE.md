@@ -20,41 +20,29 @@ The current implementation follows a segment-first analysis design: the full tim
 - **Configuration-first**: Thresholds and heuristics are centralized in `src/tseda/config/tseda_config.yaml`.
 - **Auditability**: Analytical outputs and decisions can be exported and logged using KMDS writer support.
 - **Incremental validation**: The core workflow validates input suitability before producing decomposition and change-point diagnostics.
-- **Process-aware classification**: stochastic persistence, deterministic trend, periodic structure, and diffuse noise are distinct outputs rather than interchangeable interpretations of eigenvalue concentration.
+- **Two-stage process assessment**: Stage 1 screens SSA spectral organization, while Stage 2 checks for affirmative stochastic persistence. Organized nonpersistent cases route to downstream structural analysis.
 - **Scope separation**: full-series structure and active-regime behavior are computed and reported independently.
 
-## Process-aware SSA revision
+## Two-stage process assessment
 
-The current implementation revision identifies only reconstruction groups. The
-next architecture revision must first classify the process behavior represented
-by the spectrum, then derive compatible decomposition labels. In particular,
-high concentration in the leading SSA eigenspectrum is not by itself evidence of
-deterministic trend or seasonality: a random walk can produce one extremely smooth
-dominant mode and a steep power-law tail.
+Process assessment precedes deterministic grouping. Stage 1 uses one level SSA
+eigen spectrum to decide whether low-frequency behavior is diffuse or organized.
+Stage 2 uses one differenced spectrum plus cheap ADF/KPSS and autocorrelation
+diagnostics to detect affirmative stochastic persistence. Organized cases not
+classified as persistent route to `structure`.
 
-The canonical revision specification is
-[`process_aware_ssa_design.md`](process_aware_ssa_design.md). It requires:
+The canonical specification is
+[`process_assessment.md`](process_assessment.md). It defines:
 
-- level and first-difference eigen-spectrum diagnostics;
-- smooth low-frequency EOF evidence;
-- stationarity and unit-root diagnostics;
-- matched Monte Carlo random-walk/red-noise calibration;
-- periodicity confirmation through an actual SSA pair, expected period, and
-  enough complete cycles;
+- one of four exhaustive outcomes: `noise`, `persistence`, `structure`, or `unidentified`;
+- a runtime path of two SSA decompositions plus cheap diagnostics;
+- explicit separation of basic classification from periodic verification and grouping;
+- application-specific calibration and staged false-positive/power reporting;
 - independent full-series and active-regime results;
-- Durbin-Watson as a residual diagnostic rather than a semantic grouping target;
-- an `indeterminate` suitability state for short or contradictory evidence.
-- explicit `Persistence` reconstruction for stochastic low-frequency modes.
-- a pareidolia warning and hard stop for stochastic-persistence level series:
-  smooth random-walk realizations must not be presented as deterministic trend
-  or seasonality.
+- separation of process outcome, suitability, grouping success, and reconstruction quality.
 
-The diagnostic and decomposition decisions are separate: a series can support a
-reliable random-walk/persistence classification while being unsuitable for a
-deterministic SSA reconstruction.
-
-No user-facing labels or example narratives should be changed for this revision
-until the corresponding process-aware API and acceptance tests are implemented.
+Verified periodic and detailed legacy classifications remain downstream metadata;
+they do not run as part of the basic process route.
 
 ## Data flow
 
@@ -63,8 +51,8 @@ until the corresponding process-aware API and acceptance tests are implemented.
 3. The user selects the active segment for downstream analysis; the full series remains available as context for visualization.
 4. SSA is performed on the selected segment with a candidate window size.
 5. Full-series and active-regime SSA diagnostics are evaluated independently.
-6. Process evidence classifies diffuse noise, deterministic structure, stochastic
-   persistence, periodic structure, mixed behavior, or indeterminate evidence.
+6. Process evidence returns exactly one outcome: `noise`, `persistence`,
+   `structure`, or `unidentified`, with strength and subtype metadata.
 7. Verified pairs and cadence-appropriate periods determine periodic components;
    singleton eigentriples are not labeled as seasonality.
 8. Reconstructed signals are evaluated for structural suitability and residual

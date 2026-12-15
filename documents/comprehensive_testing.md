@@ -76,7 +76,7 @@ success totals.
 
 Run the checksummed 720-sample hourly artifact once with
 `tests/test_comprehensive_dataset.py::test_white_noise_negative_control`.
-The expected result is `diffuse_noise`, failed deterministic suitability, no
+The expected result is `noise`, failed deterministic suitability, no
 retained trend or seasonality, no verified period, and a recommendation to use a
 noise-oriented or domain-appropriate model. Stopping is successful package
 behavior. This single example is outside the 6,000-cell factorial baseline and

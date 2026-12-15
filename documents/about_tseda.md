@@ -153,7 +153,7 @@ In short, this stage is not just a final check; it is a record of analytical jud
 
 `tseda` has been evaluated on a range of real-world and benchmark datasets to confirm that the decomposition workflow remains useful outside of a single synthetic example. The tested series show a broad spread in explained variance and noise: some datasets, such as coffee prices, have a clear signal and a strong decomposition, while others are more weakly structured and are dominated by residual variation. This is exactly the behavior we would expect from a method designed to separate meaningful structure from noise, and it is a useful validation that the analysis is sensitive to the underlying signal rather than forcing a fixed decomposition onto every dataset.
 
-The Durbin-Watson values for the evaluated datasets remain in the healthy range of approximately 1.5 to 2.5, which supports the view that the residuals are not strongly autocorrelated and that the overall model fit remains stable. To see the full test setup, running instructions, and the complete benchmark summary table, refer to [test_datasets_report.md](test_datasets_report.md). This document provides the detailed record of the test suite and the results used to assess the method across the benchmark set.
+Durbin-Watson values are reported as residual diagnostics for each accepted decomposition; they are not used to force a process classification. Detailed benchmark reports are generated explicitly as publication artifacts rather than maintained as a package-test snapshot.
 
 ## Is there an example showing how to do this?
 

@@ -128,13 +128,17 @@ class DiagnosticEvidence:
 
 @dataclass(slots=True)
 class ProcessClassification:
-    """Semantic process class independent from decomposition grouping."""
+    """Authoritative two-stage process outcome independent from grouping."""
 
     scope: str
     label: str
     subtype: str | None
     confidence: float | None
     evidence: DiagnosticEvidence
+    legacy_label: str | None = None
+    stage_one: str = "not_evaluated"
+    stage_two: str | None = None
+    strength: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-compatible representation."""
@@ -143,6 +147,10 @@ class ProcessClassification:
             "label": self.label,
             "subtype": self.subtype,
             "confidence": self.confidence,
+            "legacy_label": self.legacy_label,
+            "stage_one": self.stage_one,
+            "stage_two": self.stage_two,
+            "strength": self.strength,
             "evidence": self.evidence.to_dict(),
         }
 
@@ -177,6 +185,7 @@ class ProcessAnalysisResult:
     periodic_components: list[PeriodicComponent] = field(default_factory=list)
     persistent_components: list[PersistentComponent] = field(default_factory=list)
     evidence: DiagnosticEvidence | None = None
+    periodicity_verified: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-compatible representation."""
@@ -188,6 +197,7 @@ class ProcessAnalysisResult:
             "decomposition_suitability": self.decomposition_suitability.to_dict(),
             "periodic_components": [item.to_dict() for item in self.periodic_components],
             "persistent_components": [item.to_dict() for item in self.persistent_components],
+            "periodicity_verified": self.periodicity_verified,
             "evidence": evidence.to_dict(),
         }
 
@@ -289,6 +299,16 @@ def _linear_trend_r_squared(values: np.ndarray) -> float | None:
     if total <= np.finfo(float).eps:
         return None
     return float(max(0.0, 1.0 - np.sum((values - fitted) ** 2) / total))
+
+
+def _outcome_for_legacy_label(label: str) -> str:
+    if label == "diffuse_noise":
+        return "noise"
+    if label == "stochastic_persistence":
+        return "persistence"
+    if label in {"deterministic_trend", "periodic", "mixed", "stationary_irregular"}:
+        return "structure"
+    return "unidentified"
 
 
 def _ar1_period_null_pvalue(
@@ -405,6 +425,14 @@ def _periodic_pair_evidence(
         or np.std(source_values) <= np.finfo(float).eps
     ):
         return None
+    minimum_candidate_strength = float(
+        ConfigurationManager.get(
+            "process_periodicity.min_candidate_spectral_strength",
+            0.025,
+        )
+    )
+    if _period_strength_at(source_values, period) < minimum_candidate_strength:
+        return None
     working_series = pd.Series(source_values, index=series.index)
     eigenvalues, _, _, _, model = _spectrum_features(working_series, window)
     leading = min(max(2, window - 1), 16)
@@ -428,7 +456,7 @@ def _periodic_pair_evidence(
         for index in (left, right):
             model.reconstruct({"Singleton": [index]})
             singleton = pd.to_numeric(
-                model.to_frame()["Singleton"],
+                model["Singleton"],
                 errors="coerce",
             ).dropna().to_numpy(dtype=float)
             singleton_r_squared = _linear_trend_r_squared(singleton)
@@ -443,7 +471,7 @@ def _periodic_pair_evidence(
 
         model.reconstruct({"Candidate": [left, right]})
         reconstructed = pd.to_numeric(
-            model.to_frame()["Candidate"], errors="coerce"
+            model["Candidate"], errors="coerce"
         ).dropna()
         fitted_period, fitted_strength = _fit_spectral_period(
             reconstructed.to_numpy(dtype=float),
@@ -619,8 +647,13 @@ def analyze_process(
     scope: str = "active_regime",
     extra_periods: Sequence[float] | None = None,
     run_monte_carlo: bool = False,
+    verify_periodicity: bool = False,
 ) -> ProcessAnalysisResult:
-    """Classify process behavior using level, differenced, and periodic SSA evidence."""
+    """Route a process using cheap spectral and stationarity evidence.
+
+    Periodicity verification is downstream work and is enabled explicitly for
+    grouping and reporting paths that need verified components.
+    """
     values = pd.to_numeric(series, errors="coerce").dropna().to_numpy(dtype=float)
     n = int(values.size)
     if n < 4:
@@ -637,7 +670,14 @@ def analyze_process(
         values.tobytes() + timestamp_bytes,
         digest_size=16,
     ).hexdigest()
-    cache_key = (cache_digest, str(int(window)), scope, cadence, str(run_monte_carlo))
+    cache_key = (
+        cache_digest,
+        str(int(window)),
+        scope,
+        cadence,
+        str(run_monte_carlo),
+        str(verify_periodicity),
+    )
     cached = _PROCESS_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -663,7 +703,16 @@ def analyze_process(
             dominant_period_strength=0.0,
             notes=["constant_series"],
         )
-        classification = ProcessClassification(scope, "indeterminate", None, None, evidence)
+        classification = ProcessClassification(
+            scope=scope,
+            label="unidentified",
+            subtype=None,
+            confidence=None,
+            evidence=evidence,
+            legacy_label="indeterminate",
+            stage_one="unidentified",
+            stage_two=None,
+        )
         suitability = DecompositionSuitability(scope, "indeterminate", "constant_series", evidence)
         result = ProcessAnalysisResult("1.0", scope, classification, suitability, evidence=evidence)
         _PROCESS_CACHE[cache_key] = result
@@ -699,15 +748,149 @@ def analyze_process(
         diff_top_k_ratio = float(np.sum(diff_ratios[: min(top_k, len(diff_ratios))]))
         diff_top_one_ratio = float(diff_ratios[0])
 
+    adf_level = _safe_adf(values)
+    adf_trend = _safe_adf(values, regression="ct")
+    adf_difference = _safe_adf(differenced)
+    kpss_level = _safe_kpss(values)
+    level_trend_r_squared = _linear_trend_r_squared(values)
+    lag_one = (
+        float(np.corrcoef(values[:-1], values[1:])[0, 1])
+        if values.size >= 3
+        and np.std(values[:-1]) > np.finfo(float).eps
+        and np.std(values[1:]) > np.finfo(float).eps
+        else None
+    )
+    min_fit = float(ConfigurationManager.get("process_classification.power_law_fit_min", 0.90))
+    slope_target = float(ConfigurationManager.get("process_classification.power_law_slope_target", -2.0))
+    smoothness_max = float(ConfigurationManager.get("process_classification.eof_smoothness_max", 0.02))
+    diff_concentration_max = float(
+        ConfigurationManager.get("process_classification.differenced_concentration_max", 0.55)
+    )
+    adf_alpha = float(ConfigurationManager.get("process_classification.adf_alpha", 0.05))
+    kpss_alpha = float(ConfigurationManager.get("process_classification.kpss_alpha", 0.05))
+    persistence_score = 0.0
+    if float(ratios[0]) >= 0.50:
+        persistence_score += 1.0
+    if decay_slope is not None and decay_r2 is not None:
+        if decay_slope < -1.5 and abs(decay_slope - slope_target) <= 1.0 and decay_r2 >= min_fit:
+            persistence_score += 1.0
+    if eof_smoothness is not None and eof_smoothness <= smoothness_max:
+        persistence_score += 1.0
+    effective_diff_concentration = min(
+        value
+        for value in (diff_top_one_ratio, diff_top_k_ratio)
+        if value is not None
+    ) if diff_top_one_ratio is not None or diff_top_k_ratio is not None else None
+    if effective_diff_concentration is not None and effective_diff_concentration <= diff_concentration_max:
+        persistence_score += 1.0
+    if adf_level is not None and adf_difference is not None:
+        if adf_level > adf_alpha and adf_difference <= adf_alpha:
+            persistence_score += 1.0
+    if kpss_level is not None and kpss_level <= kpss_alpha:
+        persistence_score += 1.0
+    high_persistence_lag = float(
+        ConfigurationManager.get("process_classification.high_persistence_lag_one", 0.55)
+    )
+    stationary_high_persistence = (
+        lag_one is not None
+        and lag_one >= high_persistence_lag
+        and effective_diff_concentration is not None
+        and effective_diff_concentration <= diff_concentration_max
+    )
+    persistence_supported = persistence_score >= 5.0 or stationary_high_persistence
+    min_trend_r_squared = float(
+        ConfigurationManager.get(
+            "process_classification.min_deterministic_trend_r_squared",
+            0.30,
+        )
+    )
+    trend_supported = (
+        level_trend_r_squared is not None
+        and level_trend_r_squared >= min_trend_r_squared
+    )
+    persistence_rescue_min_r_squared = float(
+        ConfigurationManager.get(
+            "process_classification.min_persistence_rescue_trend_r_squared",
+            0.60,
+        )
+    )
+    persistence_rescued = (
+        persistence_supported
+        and adf_trend is not None
+        and adf_trend <= adf_alpha
+        and level_trend_r_squared is not None
+        and level_trend_r_squared >= persistence_rescue_min_r_squared
+    )
+    stage_one_organized = top_k_ratio >= float(
+        ConfigurationManager.get("suitability_check.min_explained_variance", 0.40)
+    )
     dominant_period, dominant_strength = _fit_spectral_period(values)
-    configured_periods = _candidate_periods_for_cadence(cadence)
-    candidate_periods = list(configured_periods)
+    periodic_screen_threshold = float(
+        ConfigurationManager.get("seasonality_heuristic.spectral_peak_threshold", 0.15)
+    )
+    screen_periods = _candidate_periods_for_cadence(cadence)
+    period_tolerance = float(
+        ConfigurationManager.get("process_periodicity.max_period_error", 0.15)
+    )
+    cadence_period_match = (
+        dominant_period is not None
+        and any(
+            abs(dominant_period - candidate) / max(candidate, dominant_period)
+            <= period_tolerance
+            for candidate in screen_periods
+        )
+    )
+    cadence_harmonic_match = (
+        dominant_period is not None
+        and any(
+            min(
+                abs(candidate / dominant_period - harmonic) / harmonic
+                for harmonic in range(1, 9)
+            )
+            <= period_tolerance
+            for candidate in screen_periods
+        )
+    )
+    pair_tolerance = float(
+        ConfigurationManager.get("process_periodicity.pair_similarity_tolerance", 0.22)
+    )
+    minimum_pair_share = float(
+        ConfigurationManager.get("process_periodicity.min_screen_pair_share", 0.03)
+    )
+    supported_eigenpair = any(
+        abs(float(ratios[index]) - float(ratios[index + 1]))
+        / max(float(ratios[index]), float(ratios[index + 1]))
+        <= pair_tolerance
+        and float(ratios[index] + ratios[index + 1]) >= minimum_pair_share
+        for index in range(max(0, min(6, len(ratios) - 1)))
+        if max(float(ratios[index]), float(ratios[index + 1])) > 0.0
+    )
+    periodic_candidate_supported = (
+        dominant_strength >= max(periodic_screen_threshold, 0.30)
+        and (cadence_period_match or supported_eigenpair)
+    ) or (
+        dominant_strength
+        >= float(
+            ConfigurationManager.get(
+                "process_periodicity.min_candidate_spectral_strength",
+                0.025,
+            )
+        )
+        and cadence_harmonic_match
+        and supported_eigenpair
+    )
+    needs_periodic_verification = stage_one_organized and verify_periodicity
+
+    configured_periods = _candidate_periods_for_cadence(cadence) if verify_periodicity else []
+    candidate_periods = list(configured_periods) if verify_periodicity else []
     min_cycles = float(ConfigurationManager.get("process_periodicity.min_complete_cycles", 5.0))
-    if dominant_period is not None and dominant_period >= 2 and n / dominant_period >= min_cycles:
+    if verify_periodicity and dominant_period is not None and dominant_period >= 2 and n / dominant_period >= min_cycles:
         candidate_periods.append(float(dominant_period))
-    if extra_periods:
+    if verify_periodicity and extra_periods:
         candidate_periods.extend(float(period) for period in extra_periods if float(period) >= 2)
     candidate_periods = sorted(set(round(period, 8) for period in candidate_periods))
+    if not needs_periodic_verification:
+        candidate_periods = []
 
     periodic_components: list[PeriodicComponent] = []
     red_noise_alpha = float(
@@ -795,20 +978,35 @@ def analyze_process(
                     aggregate_components.append((run_component, len(run)))
         else:
             run_width = max(candidate_window * 4, candidate_window * 2 + 1)
-            for start in range(0, n, max(run_width // 2, 1)):
-                chunk = clean_series.iloc[start : min(n, start + run_width)]
-                if len(chunk) < run_width:
-                    continue
-                attempted_chunks += 1
-                chunk_component = _periodic_pair_evidence(
-                    chunk.reset_index(drop=True),
-                    candidate,
-                    candidate_window,
-                    scope,
-                    min_cycles_override=3.0,
+            if run_width <= n:
+                maximum_chunks = max(
+                    2,
+                    int(
+                        ConfigurationManager.get(
+                            "process_compute.max_periodic_chunks",
+                            6,
+                        )
+                    ),
                 )
-                if chunk_component is not None:
-                    aggregate_components.append((chunk_component, len(chunk)))
+                possible_chunks = 1 + (n - run_width) // max(run_width // 2, 1)
+                chunk_count = min(possible_chunks, maximum_chunks)
+                starts = (
+                    np.linspace(0, n - run_width, chunk_count, dtype=int)
+                    if chunk_count > 1
+                    else np.array([0], dtype=int)
+                )
+                for start in sorted(set(int(value) for value in starts)):
+                    chunk = clean_series.iloc[start : start + run_width]
+                    attempted_chunks += 1
+                    chunk_component = _periodic_pair_evidence(
+                        chunk.reset_index(drop=True),
+                        candidate,
+                        candidate_window,
+                        scope,
+                        min_cycles_override=3.0,
+                    )
+                    if chunk_component is not None:
+                        aggregate_components.append((chunk_component, len(chunk)))
 
         minimum_support = max(2, int(math.ceil(attempted_chunks * 0.5)))
         aggregate = (
@@ -896,10 +1094,6 @@ def analyze_process(
         elif component.confidence > matching.confidence:
             deduplicated_components[deduplicated_components.index(matching)] = component
     periodic_components = deduplicated_components
-    adf_level = _safe_adf(values)
-    adf_trend = _safe_adf(values, regression="ct")
-    adf_difference = _safe_adf(differenced)
-    kpss_level = _safe_kpss(values)
     evidence = DiagnosticEvidence(
         sample_count=n,
         window=finite_window,
@@ -907,7 +1101,7 @@ def analyze_process(
         level_top_one_ratio=float(ratios[0]),
         level_decay_slope=decay_slope,
         level_decay_r_squared=decay_r2,
-        level_trend_r_squared=_linear_trend_r_squared(values),
+        level_trend_r_squared=level_trend_r_squared,
         leading_eof_smoothness=eof_smoothness,
         differenced_top_k_ratio=diff_top_k_ratio,
         differenced_top_one_ratio=diff_top_one_ratio,
@@ -916,13 +1110,7 @@ def analyze_process(
         adf_trend_pvalue=adf_trend,
         adf_difference_pvalue=adf_difference,
         kpss_level_pvalue=kpss_level,
-        lag_one_autocorrelation=(
-            float(np.corrcoef(values[:-1], values[1:])[0, 1])
-            if values.size >= 3
-            and np.std(values[:-1]) > np.finfo(float).eps
-            and np.std(values[1:]) > np.finfo(float).eps
-            else None
-        ),
+        lag_one_autocorrelation=lag_one,
         dominant_period=dominant_period,
         dominant_period_strength=dominant_strength,
     )
@@ -1031,15 +1219,19 @@ def analyze_process(
         label = "deterministic_trend"
         subtype = None
         confidence = min(1.0, float(evidence.level_trend_r_squared or 0.0))
-    elif adf_level is not None and adf_level <= adf_alpha:
+    elif (
+        adf_level is not None
+        and adf_difference is not None
+        and kpss_level is not None
+    ):
         label = "stationary_irregular"
-        subtype = None
+        subtype = "organized_nonpersistent"
         confidence = 0.65
     else:
         label = "indeterminate"
         subtype = None
         confidence = 0.35
-        evidence.notes.append("persistent_or_deterministic_trend_not_distinguishable")
+        evidence.notes.append("insufficient_process_diagnostics")
 
     evidence.monte_carlo_status = "not_run" if not persistence_supported else "deferred"
     if persistence_supported and run_monte_carlo:
@@ -1060,19 +1252,62 @@ def analyze_process(
     evidence.notes.append("periodic_candidates=" + ",".join(f"{item:g}" for item in candidate_periods))
     if periodic_components and persistence_supported:
         evidence.notes.append("periodicity_survived_persistence_null")
-    if (
-        label in {"indeterminate", "stochastic_persistence"}
-        and adf_level is not None
-        and adf_trend is not None
+
+    persistence_rescue_min_r_squared = float(
+        ConfigurationManager.get(
+            "process_classification.min_persistence_rescue_trend_r_squared",
+            0.60,
+        )
+    )
+    level_and_trend_stationary = (
+        adf_level is not None
         and adf_level <= adf_alpha
+        and adf_trend is not None
         and adf_trend <= adf_alpha
-        and trend_supported
-        and not periodic_components
-    ):
+        and evidence.level_trend_r_squared is not None
+        and evidence.level_trend_r_squared >= min_trend_r_squared
+    )
+    strong_trend_stationary = (
+        adf_trend is not None
+        and adf_trend <= adf_alpha
+        and evidence.level_trend_r_squared is not None
+        and evidence.level_trend_r_squared >= persistence_rescue_min_r_squared
+    )
+    required_stage_two_diagnostics = (
+        adf_level is not None
+        and adf_trend is not None
+        and adf_difference is not None
+        and kpss_level is not None
+        and effective_diff_concentration is not None
+        and lag_one is not None
+    )
+    deterministic_trend_supported = (
+        not periodic_components
+        and label in {"indeterminate", "stochastic_persistence"}
+        and (level_and_trend_stationary or strong_trend_stationary)
+    )
+    if deterministic_trend_supported:
         label = "deterministic_trend"
         subtype = None
-        confidence = 0.8
+        confidence = min(1.0, float(evidence.level_trend_r_squared or 0.0))
         persistent_components = []
+        evidence.notes.append("deterministic_trend_supported_by_trend_adf")
+    elif (
+        stage_one_organized
+        and periodic_candidate_supported
+        and label == "stochastic_persistence"
+    ):
+        label = "stationary_irregular"
+        subtype = "periodic_candidate"
+        confidence = float(min(1.0, max(dominant_strength, 0.5)))
+        persistent_components = []
+        evidence.notes.append("periodic_candidate_routed_to_structure")
+    elif stage_one_organized and not required_stage_two_diagnostics:
+        label = "indeterminate"
+        subtype = None
+        confidence = 0.35
+        persistent_components = []
+        evidence.notes.append("insufficient_stage_two_diagnostics")
 
     if label == "diffuse_noise":
         suitability = DecompositionSuitability(
@@ -1103,12 +1338,33 @@ def analyze_process(
             evidence,
         )
 
+    legacy_label = label
+    outcome = _outcome_for_legacy_label(legacy_label)
+    stage_one = "noise" if legacy_label == "diffuse_noise" else "organized"
+    stage_two = None if legacy_label == "diffuse_noise" else outcome
+    if legacy_label == "deterministic_trend":
+        subtype = "deterministic_trend"
+        strength = "strong" if (evidence.level_trend_r_squared or 0.0) >= 0.70 else "weak"
+    elif legacy_label == "periodic":
+        subtype = "periodic"
+        strength = "strong" if confidence is not None and confidence >= 0.70 else "weak"
+    elif legacy_label == "mixed":
+        strength = "strong" if confidence is not None and confidence >= 0.70 else "weak"
+    else:
+        strength = None
+    evidence.notes.append(f"stage_one={stage_one}")
+    if stage_two is not None:
+        evidence.notes.append(f"stage_two={stage_two}")
     classification = ProcessClassification(
         scope=scope,
-        label=label,
+        label=outcome,
         subtype=subtype,
         confidence=confidence,
         evidence=evidence,
+        legacy_label=legacy_label,
+        stage_one=stage_one,
+        stage_two=stage_two,
+        strength=strength,
     )
     result = ProcessAnalysisResult(
         schema_version="1.0",
@@ -1118,6 +1374,7 @@ def analyze_process(
         periodic_components=periodic_components,
         persistent_components=persistent_components,
         evidence=evidence,
+        periodicity_verified=verify_periodicity,
     )
     _PROCESS_CACHE[cache_key] = result
     if len(_PROCESS_CACHE) > _PROCESS_CACHE_LIMIT:

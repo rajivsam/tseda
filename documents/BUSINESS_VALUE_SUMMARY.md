@@ -69,7 +69,7 @@ The workflow can make a first pass faster, but the final grouping, interpretatio
 
 - **Stochastic persistence**: Deterministic decomposition stops, with guidance toward differenced or stochastic models.
 - **Insufficient history**: Short final regimes trigger explicit warnings and a documented look-back adjustment.
-- **Weak periodic evidence**: Candidate periods can be rejected or left indeterminate rather than forced into a seasonal label.
+- **Weak periodic evidence**: Candidate periods can be rejected or left `unidentified` rather than forced into a seasonal label.
 - **Residual checks**: Durbin-Watson and variance diagnostics expose limitations in a proposed reconstruction.
 - **Visible assumptions**: Window selection, grouping, scope, configuration, and evidence provenance are retained in workflow metadata.
 - **Explicit persistence**: Building an analysis does not silently modify a KMDS knowledge base; saving is a separate action.

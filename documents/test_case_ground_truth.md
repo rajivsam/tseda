@@ -38,7 +38,7 @@ part of this 10-series benchmark. Research was refreshed on 25 November 2026.
 720-row hourly Gaussian artifact retained as a software guardrail for the
 stopping workflow. The dedicated test in
 `tests/test_comprehensive_dataset.py::test_white_noise_negative_control`
-requires `diffuse_noise`, failed deterministic suitability, no retained trend
+requires `noise`, failed deterministic suitability, no retained trend
 or seasonality, and no verified period.
 
 Stopping is the expected positive result. The case is outside the 10-series

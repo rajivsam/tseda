@@ -69,6 +69,8 @@ class MethodEstimate:
     monte_carlo_status: str | None = None
     monte_carlo_percentile: float | None = None
     evidence_record: dict[str, Any] | None = None
+    process_suitable: bool | None = None
+    grouping_succeeded: bool | None = None
 
 
 def _standardize_component(values: np.ndarray, scale: float) -> np.ndarray:
@@ -204,6 +206,10 @@ def estimate_tseda(simulated: SimulatedSeries) -> MethodEstimate:
             monte_carlo_status=process.evidence.monte_carlo_status,
             monte_carlo_percentile=process.evidence.monte_carlo_percentile,
             evidence_record=evidence_record,
+            process_suitable=(
+                process.decomposition_suitability.status == "suitable"
+            ),
+            grouping_succeeded=False,
         )
 
     ssa = api._ensure_ssa()
@@ -230,6 +236,10 @@ def estimate_tseda(simulated: SimulatedSeries) -> MethodEstimate:
         monte_carlo_status=process.evidence.monte_carlo_status,
         monte_carlo_percentile=process.evidence.monte_carlo_percentile,
         evidence_record=evidence_record,
+        process_suitable=(
+            process.decomposition_suitability.status == "suitable"
+        ),
+        grouping_succeeded=bool(auto_tune.grouping),
     )
 
 
@@ -289,6 +299,8 @@ def evaluate_method(
         "replication": case.replication,
         "method": method,
         "suitable": estimate.suitable,
+        "process_suitable": estimate.process_suitable,
+        "grouping_succeeded": estimate.grouping_succeeded,
         "window": estimate.window,
         "trend_rmse": _rmse(estimated_trend, expected_trend)
         if simulated.has_trend

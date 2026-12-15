@@ -24,8 +24,7 @@ persistence and recommends a more appropriate stochastic/differenced approach.
 
 ## What it helps with
 
-- classifying a series as [diffuse noise, stochastic persistence, deterministic
-  trend, periodic, mixed, stationary irregular, or indeterminate](documents/process_classification_reference.md);
+- classifying a series as [`noise`, `persistence`, `structure`, or `unidentified`](documents/process_assessment.md);
 - deciding whether deterministic SSA is suitable;
 - identifying reproducible full-series and active-regime scopes;
 - selecting an SSA window and verifying periodic component pairs;
@@ -71,34 +70,33 @@ statistically reasonable and worth preserving.
 
 ### What happens to a series
 
-Within that workflow, `tseda` applies a classification-first sequence before it
-attributes deterministic components. In particular, diffuse noise and stochastic
-persistence are explicit stopping outcomes rather than being forced into a
-trend/seasonality decomposition.
+Within that workflow, `tseda` performs a fast routing assessment before it
+attributes components. Diffuse noise and affirmative stochastic persistence
+are stopping outcomes; organized nonpersistent behavior is routed to downstream
+SSA structure analysis.
 
 ```mermaid
 flowchart TD
     A[Series + scope] --> B[Validate input and cadence]
-    B --> C[Check identifiability and cycle support]
-    C --> D{Process type?}
-    D -->|Diffuse noise| N[Stop: diffuse_noise]
-    D -->|Stochastic persistence| P[Stop: stochastic_persistence<br/>recommend differenced model]
-    D -->|Deterministic trend| E[Verify trend + residual behavior]
-    D -->|Periodic / mixed| F[Verify periodic pairs and trend interactions]
-    E --> G[Group components and attribute variance]
-    F --> G
+    B --> C{Stage 1: organized SSA spectrum?}
+    C -->|Diffuse| N[noise: stop deterministic decomposition]
+    C -->|Organized| D[Stage 2: affirmative persistence evidence?]
+    D -->|Yes| P[persistence: stop level decomposition]
+    D -->|No| E[structure: continue to SSA grouping]
+    B -->|Invalid or uncalibrated| U[unidentified]
+    E --> G[Verify periods and group components downstream]
     G --> H[Residual diagnostics and final report]
 ```
 
-See the [decomposition process specification](documents/decomposition_process_spec.md)
-for the detailed ordered procedure, component-attribution rules, and the
-recommended actions for each process classification.
+See the [process assessment specification](documents/process_assessment.md)
+for the two-stage runtime boundary, caveats, and application-specific calibration
+procedure.
 
 ## Method details
 
-- [Decomposition process specification](documents/decomposition_process_spec.md)
-  describes the sequential suitability gates and the point at which `tseda` stops
-  or proceeds to deterministic SSA.
+- [Process assessment specification](documents/process_assessment.md)
+  defines the fast spectral screen, affirmative persistence screen, downstream
+  periodicity boundary, and four exhaustive outcomes.
 - [Window selection](documents/window_selection_algorithm.md) describes cadence-based SSA
   window initialization, candidate periods, and refinement.
 - [Seasonality decomposition](documents/seasonality_decomposition.md) describes
@@ -196,37 +194,30 @@ For examples of using tseda with the UI, please see the following links:
 ## Testing
 
 Testing covers heterogeneous real-world and benchmark conditions with explicit
-full-series and active-regime process classifications. The suite distinguishes
-diffuse noise, stochastic persistence, deterministic trend, stationary irregular
-variation, and verified periodic structure. Durbin-Watson is reported as a
-residual diagnostic and boundary distance, not used to force a semantic
-decomposition. For the detailed test setup, generated report, full results table,
-exact running instructions, and complete outcomes, see
-[documents/test_datasets_report.md](documents/test_datasets_report.md).
+full-series and active-regime process classifications. The suite reports the
+four outcomes `noise`, `persistence`, `structure`, and `unidentified`, with
+legacy detail retained as metadata for trend, periodic, and persistence subtype
+interpretation. Durbin-Watson is reported as a residual diagnostic and boundary
+distance, not used to force a semantic decomposition. Benchmark reports are
+publication artifacts generated explicitly through the report command; they are
+not part of the normal package test suite.
 
-Classifier behavior is evaluated in two complementary studies:
+Classifier operating characteristics are estimated separately from normal
+package tests using a representative simulation mix with known process labels.
+The mix can include noise, weak and strong trends, periodic and late-periodic
+structure, persistent AR, and random-walk processes. Reported false-positive and
+power estimates apply to that mix; applications with a different input
+population should recalibrate against representative domain data.
 
-- [Synthetic process-identification studies](documents/synthetic_data_studies.md)
-  — known DGPs profile `tseda`'s suitability and process-classification
-  strengths, blind spots, and cases where secondary validation is advisable.
-  Stationary AR(1) controls now use a sufficient ADF lag order and are not
-  assigned deterministic `Trend` groups; corrected focused probes classify the
-  low-frequency structure primarily as `stochastic_persistence`.
-- [Cross-method validation](documents/comparison_validation_similar_methods.md)
-  — accepted real-data reconstructions are compared with default STL/MSTL
-  after those methods receive the known period, separating conditional
-  reconstruction agreement from blind classifier performance.
-
-The synthetic study establishes how the classifier behaves against ground
-truth; the cross-method study checks whether subsequent reconstruction variance
-is broadly consistent with established decomposition methods. They should be
-read together, not as competing measures of the same task.
+[Cross-method validation](documents/comparison_validation_similar_methods.md)
+checks whether accepted downstream SSA reconstructions broadly agree with STL or
+MSTL after the known period is supplied. It evaluates reconstruction quality,
+not the basic process-routing decision.
 
 ## More information
 
 - [about_tseda.md](documents/about_tseda.md) — fuller product overview and narrative explanation
-- [documents/decomposition_process_spec.md](documents/decomposition_process_spec.md) — sequential process and suitability specification
-- [documents/process_classification_reference.md](documents/process_classification_reference.md) — first-output category reference and recommended actions
+- [documents/process_assessment.md](documents/process_assessment.md) — canonical two-stage process assessment, power, and calibration specification
 - [window_selection_algorithm.md](documents/window_selection_algorithm.md) — SSA window initialization and refinement
 - [documents/seasonality_decomposition.md](documents/seasonality_decomposition.md) — periodic-pair verification and seasonal reconstruction
 - [documents/coffee_example.md](documents/coffee_example.md) — worked coffee-prices example showing the segment-first workflow, preliminary diagnostics, and final-segment adjustment

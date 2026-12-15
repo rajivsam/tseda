@@ -15,26 +15,23 @@ The three phases are:
 2. Time Series Decomposition
 3. Observation Logging
 
-Process-aware interpretation revision
---------------------------------------
+Process assessment
+------------------
 
-SSA concentration alone is not a semantic classification of trend or seasonality.
-A random walk or other persistent stochastic process can produce a concentrated,
-steep eigen spectrum and smooth leading eigenvectors. The revised workflow first
-classifies diffuse noise, deterministic structure, stochastic persistence,
-periodic structure, or mixed/indeterminate behavior, then derives decomposition
-groups that are compatible with that classification.
+SSA concentration alone does not prove trend or seasonality. A random walk and a
+deterministic signal can both have concentrated spectra and smooth leading modes.
+The basic assessment is therefore a fast two-stage screen:
 
-For pure random walks, visual smoothing can create pareidolia: apparent trends or
-cycles in random/stochastic variation. ``stochastic_persistence`` is therefore
-an assessment stop, not a deterministic SSA trend. The UI, notebook, and report
-direct the user to random-walk, ARIMA/differenced, local-level, or state-space
-models. A separately produced residual or innovation series may be analyzed as a
-new input only if it independently passes identifiability checks.
+* Stage 1 uses the level SSA spectrum. A diffuse spectrum returns ``noise``;
+  organized behavior continues.
+* Stage 2 uses the differenced spectrum plus cheap ADF, KPSS, and autocorrelation
+  evidence. Affirmative stochastic persistence returns ``persistence``;
+  otherwise the organized signal returns ``structure``.
+* Invalid or uncalibrated input returns ``unidentified``.
 
-The implementation specification is in
-``documents/process_aware_ssa_design.md``. Runtime behavior, UI labels, notebook
-outputs, and benchmark reports now use this process-aware classification.
+``structure`` is an exploratory route, not proof of a trend shape or period.
+Periodicity verification, grouping, and reconstruction occur downstream. The
+canonical specification is ``documents/process_assessment.md``.
 
 Initial Assessment
 ------------------
@@ -58,7 +55,7 @@ The app treats the selected segment as the primary local analytic target, while
 retaining the full series as a distinct evaluation scope. Slow structure such as
 annual seasonality or an approximately eleven-year cycle cannot be inferred
 reliably from a short final segment. Results must therefore state whether a
-finding belongs to the full series, the active regime, or is indeterminate at one
+finding belongs to the full series, the active regime, or is unidentified at one
 of those scopes.
 
 When the final segment is too short to support a stable estimate, the UI triggers a

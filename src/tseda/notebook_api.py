@@ -409,16 +409,16 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         ("hyndman_usconsumption_quarterly_consumption", "data/hyndman_usconsumption_quarterly_consumption.csv"),
     ]
     ground_truth = {
-        "coffee_prices": {"class": "stochastic_persistence"},
-        "trimmed_biomass": {"class": "deterministic_trend"},
-        "monthly_car_sales": {"class": "periodic", "period": 12.0},
-        "uci_air_quality_hourly_co": {"class": "periodic", "period": 24.0},
-        "ticket_resolution_hourly_nyc311": {"class": "periodic", "period": 24.0},
-        "hyndman_arrivals_quarterly_japan": {"class": "periodic", "period": 4.0},
-        "hyndman_goog_daily_close": {"class": "stochastic_persistence"},
-        "hyndman_hyndsight_daily_pageviews": {"class": "periodic", "period": 7.0},
-        "hyndman_sunspot_monthly_area": {"class": "periodic", "period": 132.0},
-        "hyndman_usconsumption_quarterly_consumption": {"class": "stationary_irregular"},
+        "coffee_prices": {"class": "persistence"},
+        "trimmed_biomass": {"class": "structure"},
+        "monthly_car_sales": {"class": "structure", "period": 12.0},
+        "uci_air_quality_hourly_co": {"class": "structure", "period": 24.0},
+        "ticket_resolution_hourly_nyc311": {"class": "structure", "period": 24.0},
+        "hyndman_arrivals_quarterly_japan": {"class": "structure", "period": 4.0},
+        "hyndman_goog_daily_close": {"class": "persistence"},
+        "hyndman_hyndsight_daily_pageviews": {"class": "structure", "period": 7.0},
+        "hyndman_sunspot_monthly_area": {"class": "structure", "period": 132.0},
+        "hyndman_usconsumption_quarterly_consumption": {"class": "unidentified"},
     }
     def _has_component(explained_variance: dict[str, float], component_name: str) -> bool:
         return float(explained_variance.get(component_name, 0.0)) > 0.0
@@ -529,10 +529,10 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "**Active Process** classifies only the selected final/current regime, "
         "using the shared PELT/chunk boundary rules and the half-life lookback "
         "when that final regime is too short. Active Process may therefore be "
-        "`indeterminate` even when the full series has a confirmed pattern: the "
+        "`unidentified` even when the full series has a confirmed pattern: the "
         "local segment may not contain enough complete cycles.",
         "",
-        "`indeterminate` means the package could not separate valid competing "
+        "`unidentified` means the package could not separate valid competing "
         "interpretations with the available scope, cadence, cycle count, or "
         "diagnostics. It is not evidence of no structure. `unsuitable` means the "
         "evidence does not support a deterministic SSA decomposition; diffuse "
@@ -622,7 +622,7 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
 
     lines.extend([
         "",
-        "## Indeterminate and unsuitable cases in this run",
+        "## Unidentified and unsuitable cases in this run",
         "",
         "| Dataset | Full Process | Active Process | Full Suitability | Interpretation |",
         "|---|---|---|---|---|",
@@ -631,12 +631,12 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         active_class = str(row["Active Process"])
         suitability_status = str(row["Full Suitability"])
         interpretation: list[str] = []
-        if active_class == "indeterminate":
+        if active_class == "unidentified":
             interpretation.append(
                 "The active regime is underpowered or contradictory; retain the full-series result."
             )
         if suitability_status == "unsuitable":
-            if str(row["Full Process"]) == "stochastic_persistence":
+            if str(row["Full Process"]) == "persistence":
                 interpretation.append(stochastic_persistence_stop_message())
             else:
                 interpretation.append(
@@ -653,11 +653,11 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
                 f"{suitability_status} | {' '.join(interpretation)} |"
             )
     if not any(
-        str(row["Active Process"]) == "indeterminate"
+        str(row["Active Process"]) == "unidentified"
         or str(row["Full Suitability"]) in {"unsuitable", "indeterminate"}
         for row in real_world_rows
     ):
-        lines.append("| \u2014 | \u2014 | \u2014 | \u2014 | No indeterminate or unsuitable cases in this run. |")
+        lines.append("| \u2014 | \u2014 | \u2014 | \u2014 | No unidentified or unsuitable cases in this run. |")
 
     output_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return output_file
@@ -1412,11 +1412,11 @@ class NotebookThreeStepAPI:
             ``Trend``, ``Seasonality``, and ``Noise`` keys.
         """
         ssa = self._ensure_ssa()
-        process_analysis = ssa.get_process_analysis()
+        process_analysis = ssa.get_process_analysis(verify_periodicity=True)
         if (
             process_analysis.decomposition_suitability.status == "unsuitable"
         ):
-            if process_analysis.process_classification.label == "stochastic_persistence":
+            if process_analysis.process_classification.label == "persistence":
                 raise ValueError(stochastic_persistence_stop_message())
             raise ValueError(
                 "This scope is unsuitable for deterministic SSA decomposition: "
@@ -1470,7 +1470,7 @@ class NotebookThreeStepAPI:
         upper_bound = max(1, upper_bound)
 
         windows_tried: list[int] = [current_window]
-        process_analysis = ssa.get_process_analysis()
+        process_analysis = ssa.get_process_analysis(verify_periodicity=True)
         preferred_windows = sorted(
             {
                 int(component.window)
@@ -1514,7 +1514,7 @@ class NotebookThreeStepAPI:
         self.set_grouping(grouping=grouping)
         metadata = self.get_reconstruction_metadata(auto_suggest_if_missing=False)
         dw_value = metadata.get("durbin_watson")
-        process_analysis = ssa.get_process_analysis()
+        process_analysis = ssa.get_process_analysis(verify_periodicity=True)
         verified_period_at_current_window = any(
             component.window == current_window
             for component in process_analysis.periodic_components
@@ -1630,7 +1630,7 @@ class NotebookThreeStepAPI:
         if (
             process_analysis.decomposition_suitability.status == "unsuitable"
         ):
-            if process_analysis.process_classification.label == "stochastic_persistence":
+            if process_analysis.process_classification.label == "persistence":
                 raise ValueError(stochastic_persistence_stop_message())
             raise ValueError(
                 "This scope is unsuitable for deterministic SSA decomposition: "

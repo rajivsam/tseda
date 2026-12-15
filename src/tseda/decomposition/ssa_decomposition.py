@@ -115,7 +115,7 @@ class SSADecomposition:
         cycle in the seasonal band; that gives an independent, theory-grounded
         validation of the seasonal interpretation.
         """
-        analysis = self.get_process_analysis()
+        analysis = self.get_process_analysis(verify_periodicity=True)
         self._seasonality_check_heuristic = bool(analysis.periodic_components)
         return self._seasonality_check_heuristic
 
@@ -123,12 +123,18 @@ class SSADecomposition:
         self,
         scope: str = "active_regime",
         run_monte_carlo: bool = False,
+        verify_periodicity: bool = False,
     ) -> ProcessAnalysisResult:
-        """Return process-aware classification and verified periodic evidence."""
+        """Return process routing, optionally with downstream period verification."""
+        cached_has_periodicity = (
+            self._process_analysis is not None
+            and self._process_analysis.periodicity_verified
+        )
         if (
             self._process_analysis is not None
             and self._process_analysis.scope == scope
             and (not run_monte_carlo or self._process_analysis.evidence.monte_carlo_status == "completed")
+            and (not verify_periodicity or cached_has_periodicity)
         ):
             return self._process_analysis
         self._process_analysis = analyze_process(
@@ -136,6 +142,7 @@ class SSADecomposition:
             window=self._window,
             scope=scope,
             run_monte_carlo=run_monte_carlo,
+            verify_periodicity=verify_periodicity,
         )
         return self._process_analysis
 
@@ -201,7 +208,7 @@ class SSADecomposition:
         )
         if (
             (
-                analysis.process_classification.label == "mixed"
+                analysis.process_classification.legacy_label == "mixed"
                 or structural_trend_supported
             )
             and process_trend_r_squared is not None
@@ -213,7 +220,7 @@ class SSADecomposition:
                     0.35,
                 )
             )
-        elif analysis.process_classification.label == "periodic":
+        elif analysis.process_classification.legacy_label == "periodic":
             trend_r_squared_threshold = float(
                 ConfigurationManager.get(
                     "grouping_heuristic.min_trend_component_r_squared_with_periodicity",
@@ -265,7 +272,7 @@ class SSADecomposition:
             )
         )
         if (
-            analysis.process_classification.label == "mixed"
+            analysis.process_classification.legacy_label == "mixed"
             or structural_trend_supported
         ):
             verified_seasonal.extend(

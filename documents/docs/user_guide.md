@@ -235,15 +235,15 @@ Before the grouping controls are activated, the app automatically checks whether
 
 Diffuse white noise and stochastic persistence are separate cases.
 
-For diffuse white noise, variance is spread roughly equally across the
-eigenvectors and no coherent deterministic component stands out. Applying SSA
-can produce mathematically valid but uninterpretable Trend and Seasonality groups.
+For diffuse white noise, variance is spread across the eigenvectors and no small
+structural subset stands out. Stage 1 returns `noise` and SSA grouping is not
+recommended.
 
 A random walk can instead produce a highly concentrated, smooth eigen spectrum.
-That concentration is not evidence of deterministic trend or seasonality. Visual
-smoothing of a pure random walk can create pareidolia—the tendency to see a
-meaningful pattern in random/stochastic variation. `tseda` therefore classifies
-this case as `stochastic_persistence` and stops deterministic SSA exploration.
+That concentration forwards the series to Stage 2, which checks first-difference
+behavior, ADF/KPSS evidence, and lag-one autocorrelation for affirmative
+stochastic persistence. When supported, the result is `persistence` and
+deterministic SSA exploration stops.
 
 For stochastic persistence, investigate a random-walk, ARIMA/differenced,
 local-level, or state-space model. If that analysis produces a separately
@@ -263,15 +263,17 @@ Params: top_k = 5, min_explained_variance = 0.40
         → Show a diffuse-noise stop message
   → Recommend external stochastic modeling
 5.  Else:
-        → Apply process classification
-        → If stochastic_persistence: stop and warn against pareidolia
-        → Otherwise allow grouping to proceed when process evidence is supported
+        → Stage 1: route the organized spectral behavior
+        → Stage 2: screen for affirmative persistence
+        → If persistence: stop and warn against pareidolia
+        → If not persistence: route as structure for downstream SSA grouping
+        → If diagnostics are invalid or uncalibrated: do not proceed automatically
 ```
 
 The alert reports the **actual ratio** alongside the threshold so you can judge whether the dataset is marginally below the cutoff (and perhaps worth trying with a different window) or deeply unsuitable. Both `top_k` and `min_explained_variance` are configurable — see [Section 10 of the Configuration reference](#10-dataset-suitability-check).
 
 **What to do if the check fails:**
-- For an indeterminate short-regime result, obtain more observations/cycles or
+- For an `unidentified` short-regime result, obtain more observations/cycles or
   inspect the full series.
 - For diffuse noise, use a stochastic/noise-oriented model instead of SSA.
 - For stochastic persistence, do not “try a bigger smoothing window.” Investigate

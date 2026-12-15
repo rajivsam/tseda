@@ -9,7 +9,7 @@ oscillatory pair at a defensible cadence-specific period.
 
 This document describes the seasonal stage after the series has passed the
 process-suitability gates in
-[`decomposition_process_spec.md`](decomposition_process_spec.md).
+[`process_assessment.md`](process_assessment.md).
 
 ## Required inputs
 
@@ -19,7 +19,7 @@ process-suitability gates in
 - enough observations for the configured minimum complete cycles;
 - an SSA window that covers the candidate period and retains a residual tail.
 
-If these conditions are not met, the seasonal result is `indeterminate`. It is
+If these conditions are not met, the seasonal result is `unidentified`. It is
 not represented by a singleton component or inferred from smoothing.
 
 ## Candidate periods
@@ -79,7 +79,7 @@ concentrated spectra, so their level modes are not seasonal evidence.
 ### 7. Robustness
 
 When feasible, the period is checked at multiple valid windows or across
-qualifying contiguous runs. Results are marked indeterminate if the conclusion
+qualifying contiguous runs. Results are marked `unidentified` if the conclusion
 changes materially.
 
 ## Reconstruction and output

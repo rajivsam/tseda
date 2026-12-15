@@ -631,7 +631,7 @@ def relay_loess_fraction(value: float | None) -> float:
 
 def _process_stop_message(process_class: str, reason: str) -> dbc.Alert:
     """Explain why process-aware SSA exploration should stop at assessment."""
-    if process_class == "stochastic_persistence":
+    if process_class in {"persistence", "stochastic_persistence"}:
         detail = stochastic_persistence_stop_message()
     else:
         detail = (
@@ -825,7 +825,12 @@ def update_ssa_plots(
 
         noisy_message = None
         if noisy_series:
-            if process_class in {"stochastic_persistence", "diffuse_noise"}:
+            if process_class in {
+                "persistence",
+                "noise",
+                "stochastic_persistence",
+                "diffuse_noise",
+            }:
                 noisy_message = _process_stop_message(
                     process_class,
                     process_suitability.reason,

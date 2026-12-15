@@ -20,7 +20,7 @@ This document chronicles the iterative design and development of `tseda`, with e
 | 8 | KMDS OWL knowledge-capture integration | Confirm observation write/read round-trips without ontology corruption | ✅ `KMDSDataWriter.add_exploratory_obs` verified on coffee KB |
 | 9 | Automatic window refinement loop | Verify tail eigenvalue spread criterion correctly doubles window until spectrum is non-flat | ✅ Invariant `tail_ratio < 0.10` holds after refinement on all test datasets |
 | 10 | Dual-detector change-point analysis (trend + seasonal amplitude) | Verify two independent PELT detectors find distinct, meaningful breakpoints | ✅ Trend-shift and seasonal-amplitude-shift breakpoints correctly separated across datasets |
-| 11 | Process-aware SSA interpretation | Separate stochastic persistence, deterministic periodicity, diffuse noise, and indeterminate short-window evidence | Design review approved; implementation and user-facing revision pending |
+| 11 | Two-stage process assessment | Screen spectral organization, then detect affirmative stochastic persistence with cheap diagnostics | Implemented as `noise`, `persistence`, `structure`, or `unidentified`; periodic verification remains downstream |
 
 ## Revision 11: Process-Aware SSA Interpretation
 
@@ -31,27 +31,28 @@ with one dominant mode. This allows a non-periodic level process to be labeled a
 seasonality or trend, and makes fixed top-k thresholds uninformative at very
 small windows.
 
-**Decision:** Add process classification before reconstruction grouping. The
-classifier combines level-spectrum decay, EOF smoothness, first-difference
-spectrum behavior, unit-root/stationarity tests, matched Monte Carlo SSA nulls,
-and cadence-specific periodic verification.
+**Decision:** Add a fast process-routing stage before reconstruction grouping.
+Stage 1 uses one level SSA spectrum to distinguish diffuse from organized
+behavior. Stage 2 uses one differenced spectrum plus ADF, KPSS, and lag-one
+correlation to detect affirmative stochastic persistence. Organized cases without
+that evidence route to `structure`.
 
 **Invariants:**
 
-- A singleton eigentriple cannot become a seasonal group.
-- A random-walk-consistent spectrum is reported as stochastic persistence, not
-  deterministic seasonality.
-- Durbin-Watson is a residual diagnostic, not a target that changes semantic
-  classification.
+- Basic process assessment does not run periodic candidate reconstruction or Monte Carlo simulation.
+- A singleton eigentriple cannot become a downstream seasonal group.
+- A random-walk-consistent spectrum is reported as `persistence`, not a deterministic Trend group.
+- Durbin-Watson remains a downstream residual diagnostic.
 - Full-series and active-regime findings are reported separately.
-- A short or contradictory result is `indeterminate`, not a forced pass/fail.
+- Invalid or uncalibrated inputs are `unidentified`, not a forced pass/fail.
 
 **Canonical specification:**
-[`process_aware_ssa_design.md`](process_aware_ssa_design.md).
+[`process_assessment.md`](process_assessment.md). Periodicity,
+grouping, and reconstruction remain separate downstream operations.
 
-**Implementation status:** Design review approved on 25 November 2026. Runtime
-implementation, acceptance tests, and user-visible artifact updates are the next
-work phase.
+**Implementation status:** Implemented as the runtime process-routing contract,
+with periodic verification explicitly requested by downstream grouping and
+reporting.
 
 ---
 
