@@ -1,5 +1,7 @@
 """Reusable Plotly/Dash component factories for the Step-1 initial assessment panel."""
 
+import inspect
+
 from tseda.series_stats.sampling_prop import SamplingProp
 from dash import Dash, html, dcc
 from dash_ag_grid import AgGrid
@@ -280,7 +282,10 @@ def create_acf_plot(series: pd.Series, lags: int = 40, segment_label: str | None
         return fig
     
     # Calculate ACF values and confidence intervals
-    acf_values, conf_int = acf(clean_series, nlags=lags, alpha=0.05)
+    acf_kwargs = {"nlags": lags, "alpha": 0.05}
+    if "result_object" in inspect.signature(acf).parameters:
+        acf_kwargs["result_object"] = False
+    acf_values, conf_int = acf(clean_series, **acf_kwargs)
     
     # Create figure
     fig = go.Figure()

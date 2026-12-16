@@ -75,4 +75,4 @@ __all__ = [
 	"serialize_evidence_record",
 	"validate_evidence_record",
 ]
-__version__ = "5.1.0"
+__version__ = "5.1.1"

@@ -72,9 +72,22 @@ similarity test.
 
 ### 6. Persistence safeguard
 
-The result is rejected as deterministic seasonality if the level series is better
-explained by stochastic persistence. Pure random walks can have smooth,
-concentrated spectra, so their level modes are not seasonal evidence.
+The reason for this step is to distinguish genuine periodic behavior in a
+mixed process from smooth, concentrated modes caused by persistence in the
+level series. Persistence and periodicity can coexist, so seasonality evidence
+must be tested rather than applied as an unconditional veto or accepted merely
+because the level spectrum is smooth.
+
+For a mixed process, the periodic component must survive a persistence-null test
+and the process must have independent deterministic structure. A pure random
+walk can have smooth, concentrated spectra, but those level modes are not
+seasonal evidence. Persistence-only behavior remains stochastic persistence and
+must not promote its level modes into `Seasonality`.
+
+A verified periodic component may coexist with persistence evidence only when
+the component demonstrates repeated oscillation and independent spectral support.
+In that case, the process may be classified as mixed while the surviving periodic
+pair remains eligible for `Seasonality`.
 
 ### 7. Robustness
 
