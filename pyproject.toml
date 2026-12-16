@@ -1,6 +1,6 @@
 [project]
 name = "tseda"
-version = "5.1.0"
+version = "5.1.1"
 description = "A package for exploration of regularly sampled time series."
 readme = "README.md"
 requires-python = ">=3.12"
