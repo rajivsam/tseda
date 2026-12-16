@@ -9,11 +9,11 @@ The series used here is the trimmed biomass generation dataset at [../data/trimm
 
 The starting point is the raw biomass series itself. The preliminary views show the observed generation profile over time and provide the first indication that this signal is not dominated by a strict seasonal structure. Instead, the level of generated power evolves over broader intervals, with sustained periods of increase or change that reflect underlying operational and market conditions rather than a repeating annual or monthly cycle.
 
-![Preliminary biomass generation view](../assets/images/trimmed_biomass_prelim_1.png)
+![Preliminary biomass generation view](../../assets/images/trimmed_biomass_prelim_1.png)
 
 The accompanying ACF and PACF diagnostics help further explain the signal shape. The presence of autocorrelation at longer lags, without a stable repeating seasonal signature, suggests that the signal is governed more by a changing trend-cycle than by a fixed seasonal component. In other words, the series has meaningful temporal dependence, but not the kind of regular repetition that would classify it as strongly seasonal.
 
-![ACF and PACF diagnostics for biomass output](../assets/images/trimmed_biomass_prelim_2.png)
+![ACF and PACF diagnostics for biomass output](../../assets/images/trimmed_biomass_prelim_2.png)
 
 The segmentation view reinforces this interpretation. Rather than seeing a clean seasonal rhythm that repeats at a fixed frequency, the series appears to shift across different operating regimes. That is exactly the kind of pattern for which a decomposition workflow is useful: it separates the long-run movement of the series from the residual variability that remains after the main signal structure is accounted for.
 
@@ -22,7 +22,7 @@ The segmentation view reinforces this interpretation. Rather than seeing a clean
 
 The next step is SSA decomposition. This is the point at which the signal is separated into its principal components so the analyst can determine whether the dominant behavior is an evolving trend or a combination of trend and recurring seasonal structure. In this biomass example, the decomposition makes a particularly important finding: there is no strong seasonal component. The main structure is instead a trend component that changes over the observation period.
 
-![SSA decomposition of the biomass generation series](../assets/images/trimmed_biomass_decom.png)
+![SSA decomposition of the biomass generation series](../../assets/images/trimmed_biomass_decom.png)
 
 This result matters because it tells the analyst something fundamental about the series. Biomass generation is not best interpreted as a signal with a stable repeating annual cycle. Instead, it behaves more like a trend-driven renewable output process: sustained changes in generation over time, with variation around that underlying movement rather than a fixed seasonal rhythm. That makes the trend component the most important explanatory structure, while the remaining residuals capture the irregular variation that the trend alone cannot explain.
 
@@ -33,7 +33,7 @@ This is the type of series for which decomposition is especially valuable. The a
 
 Once the decomposition is in place, the workflow moves to validation and documentation. In this last stage, the analyst checks whether the extracted components are statistically coherent and whether the interpretation remains defensible in light of the data. The project records this evidence in the observation log so the decision process can be revisited later, which is particularly important for renewable-generation monitoring where operational conditions and policy environments can change over time.
 
-![Model validation and observation logging for biomass output](../assets/images/trimmed_biomass_model_val_observation_logging.png)
+![Model validation and observation logging for biomass output](../../assets/images/trimmed_biomass_model_val_observation_logging.png)
 
 The observation log captures the selected analysis window, the decomposition outcome, and the interpretive conclusions. In this biomass example, the validation evidence supports the view that the dominant behavior is change in the trend rather than a fixed seasonal effect. That conclusion is useful for monitoring and planning because it shifts the emphasis away from trying to forecast an annual pattern and toward tracking how overall generation is evolving in response to structural drivers, technology adoption, or fuel availability.
 

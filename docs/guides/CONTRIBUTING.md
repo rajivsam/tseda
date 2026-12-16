@@ -31,7 +31,7 @@ Before publishing or submitting a release artifact, run:
 ```bash
 pip install -e ".[dev,docs]"
 PYTHONPATH=src pytest -q
-PYTHONPATH=src sphinx-build -W -b html documents/docs/source build/docs
+PYTHONPATH=src sphinx-build -W -b html docs/source build/docs
 python -m build
 twine check dist/*
 ```
@@ -43,7 +43,7 @@ version.
 
 ## Documentation
 
-- Update `README.md` or the relevant file under `documents/` when behavior changes.
+- Update `README.md` or the relevant file under `docs/` when behavior changes.
 - Create clear examples for new APIs.
 - Prefer short, actionable documentation over long prose.
 
@@ -55,4 +55,4 @@ version.
 
 ## Design feedback
 
-If you think a design decision needs discussion, open an issue first or add a design note to [`DESIGN_HISTORY.md`](DESIGN_HISTORY.md).
+If you think a design decision needs discussion, open an issue or propose a design note with the relevant architectural context.

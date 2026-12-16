@@ -24,12 +24,12 @@ persistence and recommends a more appropriate stochastic/differenced approach.
 
 ## What it helps with
 
-- classifying a series as [`noise`, `persistence`, `structure`, or `unidentified`](documents/process_assessment.md);
+- classifying a series as [`noise`, `persistence`, `structure`, or `unidentified`](docs/reference/process_assessment.md);
 - deciding whether deterministic SSA is suitable;
 - identifying reproducible full-series and active-regime scopes;
 - selecting an SSA window and verifying periodic component pairs;
 - reporting residual-variance changes, diagnostics, and evidence.
-- understanding operational data collection and signal interpretation in the broader workflow described in [documents/operational_context.md](documents/operational_context.md).
+- understanding operational data collection and signal interpretation in the broader workflow described in [docs/reference/operational_context.md](docs/reference/operational_context.md).
 
 ## Why it exists
 
@@ -88,18 +88,18 @@ flowchart TD
     G --> H[Residual diagnostics and final report]
 ```
 
-See the [process assessment specification](documents/process_assessment.md)
+See the [process assessment specification](docs/reference/process_assessment.md)
 for the two-stage runtime boundary, caveats, and application-specific calibration
 procedure.
 
 ## Method details
 
-- [Process assessment specification](documents/process_assessment.md)
+- [Process assessment specification](docs/reference/process_assessment.md)
   defines the fast spectral screen, affirmative persistence screen, downstream
   periodicity boundary, and four exhaustive outcomes.
-- [Window selection](documents/window_selection_algorithm.md) describes cadence-based SSA
+- [Window selection](docs/reference/window_selection_algorithm.md) describes cadence-based SSA
   window initialization, candidate periods, and refinement.
-- [Seasonality decomposition](documents/seasonality_decomposition.md) describes
+- [Seasonality decomposition](docs/reference/seasonality_decomposition.md) describes
   how paired SSA modes, period evidence, cycle support, and independent spectral
   checks verify a seasonal component.
 
@@ -186,10 +186,10 @@ text.
 
 For examples of using tseda with the UI, please see the following links:
 
-- [Coffee prices example](documents/coffee_example.md)
-- [Car sales example](documents/car_sales_example.md)
-- [Biomass power generation example](documents/biomass_power_gen_example.md)
-- [White noise example](documents/white_noise_example.md)
+- [Coffee prices example](docs/examples/coffee_example.md)
+- [Car sales example](docs/examples/car_sales_example.md)
+- [Biomass power generation example](docs/examples/biomass_power_gen_example.md)
+- [White noise example](docs/examples/white_noise_example.md)
 
 ## Testing
 
@@ -209,21 +209,25 @@ structure, persistent AR, and random-walk processes. Reported false-positive and
 power estimates apply to that mix; applications with a different input
 population should recalibrate against representative domain data.
 
-[Cross-method validation](documents/comparison_validation_similar_methods.md)
+[Cross-method validation](docs/reference/comparison_validation_similar_methods.md)
 checks whether accepted downstream SSA reconstructions broadly agree with STL or
 MSTL after the known period is supplied. It evaluates reconstruction quality,
 not the basic process-routing decision.
 
 ## More information
 
-- [about_tseda.md](documents/about_tseda.md) — fuller product overview and narrative explanation
-- [documents/process_assessment.md](documents/process_assessment.md) — canonical two-stage process assessment, power, and calibration specification
-- [window_selection_algorithm.md](documents/window_selection_algorithm.md) — SSA window initialization and refinement
-- [documents/seasonality_decomposition.md](documents/seasonality_decomposition.md) — periodic-pair verification and seasonal reconstruction
-- [documents/coffee_example.md](documents/coffee_example.md) — worked coffee-prices example showing the segment-first workflow, preliminary diagnostics, and final-segment adjustment
-- [documents/car_sales_example.md](documents/car_sales_example.md) — monthly trend-plus-seasonality example with a verified 12-month cycle and an underpowered final regime
-- [documents/biomass_power_gen_example.md](documents/biomass_power_gen_example.md) — renewable generation example highlighting non-seasonal trend-driven change
-- [documents/PRODUCT.md](documents/PRODUCT.md) — product and user-value context
-- [documents/ARCHITECTURE.md](documents/ARCHITECTURE.md) — system architecture
-- [docs/tutorial.md](documents/docs/tutorial.md) — guided walkthroughs
-- [docs/user_guide.md](documents/docs/user_guide.md) — detailed usage guidance
+- [about_tseda.md](docs/product/about_tseda.md) — fuller product overview and narrative explanation
+- [process_assessment.md](docs/reference/process_assessment.md) — canonical two-stage process assessment, power, and calibration specification
+- [window_selection_algorithm.md](docs/reference/window_selection_algorithm.md) — SSA window initialization and refinement
+- [seasonality_decomposition.md](docs/reference/seasonality_decomposition.md) — periodic-pair verification and seasonal reconstruction
+- [coffee_example.md](docs/examples/coffee_example.md) — worked coffee-prices example showing the segment-first workflow, preliminary diagnostics, and final-segment adjustment
+- [car_sales_example.md](docs/examples/car_sales_example.md) — monthly trend-plus-seasonality example with a verified 12-month cycle and an underpowered final regime
+- [biomass_power_gen_example.md](docs/examples/biomass_power_gen_example.md) — renewable generation example highlighting non-seasonal trend-driven change
+- [PRODUCT.md](docs/product/PRODUCT.md) — product and user-value context
+- [ARCHITECTURE.md](docs/product/ARCHITECTURE.md) — system architecture
+- [tutorial.md](docs/source/tutorial.md) — guided walkthroughs
+- [user_guide.md](docs/guides/user_guide.md) — detailed usage guidance
+
+## Agent and repository context
+
+Agent discovery context is kept in [AGENTS.md](AGENTS.md), `.github/copilot-instructions.md`, `.github/agents/`, and `.agents/skills/`. Native `.claude/` and `.codex/` configuration adapters remain where their tools expect them.

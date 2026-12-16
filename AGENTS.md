@@ -2,6 +2,17 @@
 
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
 
+Repository version: **5.1.0**.
+
+Authoritative process contract:
+
+- `noise`: diffuse SSA noise evidence blocks persistence and structure routing.
+- `persistence`: affirmative stochastic-persistence evidence blocks deterministic decomposition and weak structure.
+- `structure`: valid organized, nonpersistent evidence is the fallback, including weak trend and periodic structure.
+- `unidentified`: input or diagnostics are invalid or outside calibration.
+
+Process assessment, decomposition suitability, verified periodic components, grouping success, reconstruction quality, and evidence decision state remain separate contracts.
+
 > **Architecture in one line:** Issues live in a local Dolt database
 > (`.beads/dolt/`); cross-machine sync uses `bd dolt push/pull` (a
 > git-compatible protocol), stored under `refs/dolt/data` on your git
@@ -215,12 +226,12 @@ The repository includes both user-facing docs and developer-facing references.
 Important documentation sources:
 
 - `README.md` — high-level project summary and package purpose.
-- `documents/docs/source/overview.rst` — package overview, SSA-first motivation, and design philosophy.
-- `documents/docs/source/workflow.rst` — detailed three-phase workflow, window selection logic, component grouping algorithm, and observation logging.
-- `documents/docs/source/index.rst` — documentation landing page and API quick links.
-- `documents/docs/source/api/modules` — generated API documentation for Python modules.
+- `docs/source/overview.rst` — package overview, SSA-first motivation, and design philosophy.
+- `docs/source/workflow.rst` — detailed three-phase workflow, window selection logic, component grouping algorithm, and observation logging.
+- `docs/source/index.rst` — documentation landing page and API quick links.
+- `docs/source/api/modules` — generated API documentation for Python modules.
 
-Additional context is available in `documents/`, including `PRODUCT.md`, `ARCHITECTURE.md`, and `DESIGN_HISTORY.md`.
+Additional context is available in `docs/`, including `docs/product/PRODUCT.md` and `docs/product/ARCHITECTURE.md`.
 
 ### Test suite organization
 
@@ -249,6 +260,6 @@ A new feature should generally follow these steps:
 3. Expose the feature in `src/tseda/notebook_api.py` if it belongs in the notebook workflow.
 4. Add UI wiring in `src/tseda/user_interface/` only if the feature requires interactive visualization or user controls.
 5. Add unit tests in `tests/` for both logic and public API behavior.
-6. Update docs in `README.md`, `documents/docs/source/overview.rst`, or `documents/docs/source/workflow.rst` as appropriate for user guidance.
+6. Update docs in `README.md`, `docs/source/overview.rst`, or `docs/source/workflow.rst` as appropriate for user guidance.
 
 Use existing features and tests as the pattern for consistency and interface parity.

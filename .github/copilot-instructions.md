@@ -1,15 +1,35 @@
 # tseda Agent Instructions
 
-This repository contains Python code for automated time series signal decomposition and diagnostics. Use the documents in the repository as primary context.
+This repository is `tseda` 5.1.0, a Python package for process assessment, SSA decomposition, diagnostics, and evidence capture.
 
-- Refer to `PRODUCT.md` for the product purpose and user value.
-- Refer to `ARCHITECTURE.md` for the system architecture and module responsibilities.
-- Refer to `CONTRIBUTING.md` for developer conventions and test expectations.
-- Refer to `README.md` for a high-level overview and usage examples.
+Use the repository documents as primary context:
+
+- `README.md` — package purpose and public workflow.
+- `docs/product/PRODUCT.md` — product value and current scope.
+- `docs/product/ARCHITECTURE.md` — architecture and module ownership.
+- `docs/guides/CONTRIBUTING.md` — validation and contribution conventions.
+- `docs/reference/process_assessment.md` — authoritative process-routing contract.
+- `docs/reference/window_selection_algorithm.md` — window-selection behavior.
+- `docs/reference/seasonality_decomposition.md` — seasonal-component verification.
 
 ## Agent behavior
 
-- Prefer `PYTHONPATH=src` when running local tests or importing `tseda` from within the repository.
+- Prefer `PYTHONPATH=src` for local tests and imports.
 - Do not modify files outside the repository root unless explicitly asked.
-- Use the existing `src/tseda` package structure and follow the repository's modular design.
-- When implementing features, add or update unit tests under `tests/`.
+- Use the existing `src/tseda` package structure and follow repository module boundaries.
+- Add focused tests under `tests/` for changed behavior.
+- Keep thresholds in `src/tseda/config/tseda_config.yaml`, not Python literals.
+- Preserve UI/notebook parity, separate process state from decomposition suitability, and keep periodic verification downstream.
+
+## Process contract
+
+The authoritative outcomes are `noise`, `persistence`, `structure`, and `unidentified`:
+
+1. Stage 1 uses corroborating diffuse-noise evidence before process routing.
+2. A noise route blocks persistence and deterministic SSA grouping.
+3. If noise is rejected, Stage 2 affirms stochastic persistence only with configured evidence.
+4. Persistence blocks weak structure and stops deterministic level decomposition.
+5. Valid organized, nonpersistent series route to `structure`; weak structure flows through.
+6. Invalid or uncalibrated input routes to `unidentified`.
+
+Periodicity, grouping, reconstruction success, and evidence decision state are separate contracts.

@@ -24,7 +24,7 @@ This is a critical design feature because a mathematically valid SSA decompositi
 
 The screenshot below is the canonical example of this behavior. In the decomposition panel, the app reports that the series is not suitable for SSA decomposition and recommends switching to a noise-based approach.
 
-![White-noise example warning screenshot](../assets/images/white_noise_warning.png)
+![White-noise example warning screenshot](../../assets/images/white_noise_warning.png)
 
 The warning in the interface reads, in essence:
 

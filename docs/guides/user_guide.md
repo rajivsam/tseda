@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="../assets/images/tseda_logo.png" alt="tseda logo" width="220"/>
+<img src="../../assets/images/tseda_logo.png" alt="tseda logo" width="220"/>
 
 # tseda User Guide
 
 **Enterprise-Grade Time Series Decomposition & Automated Diagnostics**
 
-Version 0.1.7 &nbsp;|&nbsp; April 2026
+Version 5.1.0 &nbsp;|&nbsp; December 2026
 
 ---
 
@@ -30,11 +30,11 @@ Version 0.1.7 &nbsp;|&nbsp; April 2026
 
 ## Overview
 
-`tseda` is an automated signal decomposition and diagnostic engine for high-fidelity time series preprocessing. It is designed for enterprise data pipelines working with data at **hourly cadence or lower** (daily, monthly, quarterly, etc.) and guides you through a structured validation process:
+`tseda` is an automated time-series process assessment and SSA diagnostic workflow. It is designed for regular data sampled at 5 minutes or longer and guides users through a structured validation process:
 
-1. **Initial assessment** — upload your data, inspect its statistical properties, and understand its autocorrelation structure.
-2. **SSA decomposition** — apply Singular Spectrum Analysis (SSA) to separate the series into trend, seasonal, and noise components.
-3. **Observation logging** — review auto-generated narrative summaries, annotate your findings, and export results.
+1. **Initial assessment** — validate the input, inspect descriptive and autocorrelation diagnostics, and route the series as `noise`, `persistence`, `structure`, or `unidentified`.
+2. **SSA decomposition** — for a suitable structured series, separate trend, seasonality, persistence, and noise components where supported.
+3. **Observation logging** — review the evidence, annotate findings, capture a versioned record, and export the resulting components.
 
 > **Configuration callout:** all thresholds, constants, and heuristics used by the app are configurable in [src/tseda/config/tseda_config.yaml](../src/tseda/config/tseda_config.yaml).
 
@@ -99,7 +99,8 @@ Additional requirements:
 
 - **Regular cadence**: the sampling interval must be uniform and inferable (e.g., daily, monthly, quarterly, hourly).
 - **No missing values**: gaps in the series are not supported.
-- **Maximum 2,000 rows**: longer files will be rejected.
+- **Maximum 5,000 rows**: longer files are rejected by default.
+- **Sub-hourly support**: sampling intervals must be at least 5 minutes.
 - The file must have at least two columns; only the first two are used.
 
 Example valid formats: daily sales data, monthly energy consumption, quarterly GDP, hourly sensor readings.
@@ -148,7 +149,9 @@ Autocorrelation Function (ACF) and Partial ACF plots computed via `statsmodels`.
 
 #### Segment selection and active analysis target
 
-The app now keeps a clear distinction between the full series and the selected analysis segment. The full series remains visible on the exploratory scatter plot for context, but the selected segment becomes the active analysis target for downstream decomposition, ACF/PACF diagnostics, and summary reporting.
+The app keeps a clear distinction between the full series and the selected analysis segment. Full-series mode analyzes every observation. Active-regime mode analyzes the reproducible PELT-selected final regime and does not change the underlying full-series assessment.
+
+The UI and notebook API expose both process assessments. The active regime is still shown as the downstream decomposition target only when the process route and decomposition suitability support it.
 
 This matters because a segment near the tail of a series may be short or structurally unstable. When the final segment does not contain sufficient history, the UI warns the user and applies a half-life-weighted lookback from the preceding segment to stabilize the estimate instead of forcing a brittle fit on too little data.
 
@@ -229,28 +232,20 @@ Plots of the leading eigenvectors. **Paired eigenvectors** (similar shape, simil
 
 #### Dataset Suitability Check
 
-Before the grouping controls are activated, the app automatically checks whether this series is structurally suited to SSA decomposition.
+Before grouping controls are activated, `tseda` performs two separate assessments:
 
-**Why this check exists.** SSA decomposes a series by finding a small number of dominant directions (eigenvectors) that capture most of the variance. This works well when the series has real structure — a trend pulling values in a consistent direction, or a seasonal oscillation repeating at a known period. Those structures produce large, concentrated eigenvalues at the top of the spectrum. The remaining eigenvectors, which correspond to noise, are small and comparably sized.
+1. **Process assessment**: identifies `noise`, `persistence`, `structure`, or `unidentified`.
+2. **Decomposition suitability**: reports whether deterministic SSA reconstruction is supported.
 
-Diffuse white noise and stochastic persistence are separate cases.
+These are intentionally separate outcomes. A process route can be suitable or unsuitable for downstream grouping.
 
-For diffuse white noise, variance is spread across the eigenvectors and no small
-structural subset stands out. Stage 1 returns `noise` and SSA grouping is not
-recommended.
+**Noise test.** Stage 1 confirms diffuse noise with corroborating evidence: low leading concentration, rough leading EOF behavior, low lag-one autocorrelation, weak trend fit, stationary level/difference behavior, and no strong periodic or split-half variance structure. A diffuse result is `noise`; grouping is blocked.
 
-A random walk can instead produce a highly concentrated, smooth eigen spectrum.
-That concentration forwards the series to Stage 2, which checks first-difference
-behavior, ADF/KPSS evidence, and lag-one autocorrelation for affirmative
-stochastic persistence. When supported, the result is `persistence` and
-deterministic SSA exploration stops.
+**Persistence test.** A noise rejection advances to Stage 2. The differenced spectrum and cheap ADF, KPSS, concentration, and lag-one diagnostics are used to affirm stochastic persistence. When supported, the result is `persistence`; deterministic SSA grouping is blocked.
 
-For stochastic persistence, investigate a random-walk, ARIMA/differenced,
-local-level, or state-space model. If that analysis produces a separately
-defined residual, innovation, or differenced series, submit that series as a new
-analysis only after it passes its own cadence and identifiability checks.
+**Structure fallback.** Valid organized series that are not affirmatively persistent route to `structure`, including weak trend, weak periodicity, variance shifts, and irregular stationary organization. Periodicity is not assumed merely from the process label; it is verified downstream only when requested.
 
-The suitability check quantifies this directly: it sums the explained variance of the top `k` eigenvectors and requires that sum to reach a minimum threshold. If it does not, the Apply Grouping button is disabled and a red alert explains what was found:
+**Suitability gate.** The legacy top-`k` concentration check is a decomposition-suitability aid, not the process classifier. It sums configured leading eigenvalues and is combined with process suitability before grouping proceeds:
 
 ```
 Params: top_k = 5, min_explained_variance = 0.40
@@ -259,15 +254,13 @@ Params: top_k = 5, min_explained_variance = 0.40
 2.  k          ← min(top_k, spectrum_length)
 3.  top_k_ratio ← Σᵢ₌₁ᵏ λᵢ / total
 4.  If top_k_ratio < min_explained_variance:
-        → Block Apply Grouping
-        → Show a diffuse-noise stop message
-  → Recommend external stochastic modeling
+        → Mark the legacy decomposition check unsuccessful
+        → Preserve the separate process label and stop reason
 5.  Else:
-        → Stage 1: route the organized spectral behavior
-        → Stage 2: screen for affirmative persistence
-        → If persistence: stop and warn against pareidolia
-        → If not persistence: route as structure for downstream SSA grouping
-        → If diagnostics are invalid or uncalibrated: do not proceed automatically
+        → Continue only when process suitability is suitable
+        → If noise or persistence: block grouping
+        → If structure: allow downstream grouping and verified periodic analysis
+        → If diagnostics are invalid or uncalibrated: remain unidentified
 ```
 
 The alert reports the **actual ratio** alongside the threshold so you can judge whether the dataset is marginally below the cutoff (and perhaps worth trying with a different window) or deeply unsuitable. Both `top_k` and `min_explained_variance` are configurable — see [Section 10 of the Configuration reference](#10-dataset-suitability-check).
@@ -290,7 +283,7 @@ Algorithm: SSA Eigenvalue Group Assignment
 
 Input:  eigenvalues λ₁ ≥ λ₂ ≥ ... ≥ λₖ (sorted descending),
       noise residual r
-Params: variance_threshold = 0.10, pair_tolerance = 0.05,
+Params: variance_threshold = 0.05, pair_tolerance = 0.20,
   pool_selection_method = "kneedle",
   kneedle_min_distance = 0.03,
   min_signal_components = 1,
@@ -382,7 +375,7 @@ Applied to the noise component to assess residual independence:
 - **Value < 1.5**: positive autocorrelation remains (consider adding more components to the structured groups).
 - **Value > 2.5**: negative autocorrelation.
 
-**Export gating behavior:** The **Export Components** button is enabled only when Durbin-Watson is within the configured valid range (`noise_validation.dw_low` to `noise_validation.dw_high`, default `[1.5, 2.5]`). When enabled, clicking export downloads a CSV containing timestamp, Trend, Seasonality, and Noise.
+**Export behavior:** Component export requires an accepted grouping and valid reconstruction. The notebook dataframe includes `timestamp`, `Trend`, `Seasonality`, `Persistence`, and `Noise`, with unavailable components represented as `NaN`. Persistence is excluded from the ordinary Trend/Seasonality grouping guardrail and is not a substitute for stochastic process modeling.
 
 ---
 
@@ -533,10 +526,10 @@ When the application starts, it automatically loads this configuration into memo
 ```yaml
 file_upload:
   min_sampling_frequency_minutes: 5  # Smallest accepted sampling interval
-  max_file_lines: 2000  # Maximum rows allowed in uploaded CSV/Excel files
+  max_file_lines: 5000  # Maximum rows allowed in uploaded CSV/Excel files
 ```
 
-**Default:** `2000` rows
+**Default:** `5000` rows
 **Suggested range:** 1,000 – 5,000
 **Purpose:** Prevents memory exhaustion from very large files and maintains UI responsiveness.
 
@@ -563,8 +556,8 @@ and 48 respectively.
 ```yaml
 grouping_heuristic:
   pool_selection_method: "kneedle"   # "kneedle" (default) or legacy "variance_threshold"
-  variance_threshold: 0.10           # Used only in legacy variance_threshold mode
-  pair_similarity_tolerance: 0.05    # Maximum allowed difference (as fraction) for paired eigenvalues
+  variance_threshold: 0.05           # Used only in legacy variance_threshold mode
+  pair_similarity_tolerance: 0.20    # Maximum allowed difference (as fraction) for paired eigenvalues
   kneedle_min_distance: 0.03         # Minimum normalized knee distance to accept elbow
   min_signal_components: 1           # Minimum initial signal pool size
   min_noise_components: 2            # Minimum initial noise pool size
@@ -589,13 +582,13 @@ grouping_heuristic:
   - **Purpose:** Preserves room for DW-based reassignment and residual checks.
 
 **Variance threshold (legacy mode):**
-  - **Default:** `0.10` (10%)
+  - **Default:** `0.05` (5%)
   - **Range:** `0.05` – `0.20`
   - **Purpose:** Used only when `pool_selection_method` is set to `variance_threshold`.
 
 **Pair similarity tolerance:**
-  - **Default:** `0.05` (5%)
-  - **Range:** `0.02` – `0.10`
+  - **Default:** `0.20` (20%)
+  - **Range:** `0.05` – `0.25`
   - **Purpose:** When two adjacent eigenvalues differ by ≤ this fraction, they are paired and assigned to seasonality.
 
 #### 4. Durbin-Watson Noise Quality Check
@@ -697,7 +690,7 @@ suitability_check:
 **min_explained_variance:**
   - **Default:** `0.40` (40%)
   - **Suggested range:** `0.30` – `0.55`
-  - **Purpose:** The minimum fraction of total variance the top-k eigenvectors must collectively explain. If the actual ratio falls below this threshold, the series is deemed unsuitable for SSA and the Apply Grouping button is disabled. Raising this threshold makes the check stricter (only highly structured series pass); lowering it is more permissive and appropriate if your series has moderate but real structure diluted by heavy noise.
+  - **Purpose:** The minimum fraction of total variance the top-k eigenvectors must collectively explain for the legacy decomposition-suitability gate. It is not the diffuse-noise classifier. Raising or lowering this threshold changes decomposition suitability, not the independent process route.
 
 **Example: relaxing the check for a noisy-but-structured series:**
 
@@ -706,6 +699,27 @@ suitability_check:
   top_k_eigenvectors: 6
   min_explained_variance: 0.30  # Allow series where top-6 explain at least 30%
 ```
+
+#### 11. Process-Aware Classification
+
+```yaml
+process_classification:
+  diffuse_noise:
+    max_top_one_ratio: 0.30
+    min_eof_smoothness: 0.05
+    max_lag_one: 0.40
+    max_trend_r_squared: 0.20
+    min_periodic_strength: 0.30
+    min_variance_ratio: 2.25
+    min_evidence_count: 5
+  adf_alpha: 0.05
+  kpss_alpha: 0.05
+  high_persistence_lag_one: 0.55
+```
+
+These values calibrate the diffuse-noise and affirmative-persistence evidence. Noise requires enough corroborating checks, with low leading concentration and low lag-one autocorrelation among the important evidence. Persistence is scored separately from the legacy top-`k` decomposition-suitability check.
+
+See [Process Assessment](../reference/process_assessment.md) for routing, false-positive, power, and application-calibration guidance.
 
 ### Modifying Configuration
 
@@ -744,8 +758,8 @@ This will allow groupings with slightly more residual autocorrelation to be acce
 
 | Constraint | Detail |
 |------------|--------|
-| Maximum series length | 2,000 rows |
-| Sampling cadence | Must be regular and inferable; gaps not supported |
+| Maximum series length | 5,000 rows by default |
+| Sampling cadence | Must be regular and inferable; gaps are rejected |
 | Input format | CSV or Excel with timestamp + numeric value columns only |
-| Frequency range | Hourly cadence or lower (sub-hourly not supported) |
+| Frequency range | Sampling intervals of at least 5 minutes |
 | Missing values | Not supported |

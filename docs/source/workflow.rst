@@ -31,7 +31,7 @@ The basic assessment is therefore a fast two-stage screen:
 
 ``structure`` is an exploratory route, not proof of a trend shape or period.
 Periodicity verification, grouping, and reconstruction occur downstream. The
-canonical specification is ``documents/process_assessment.md``.
+canonical specification is ``docs/reference/process_assessment.md``.
 
 Initial Assessment
 ------------------
@@ -355,7 +355,7 @@ Important control points are explicit in the notebook API:
 
 For a complete multi-dataset notebook walkthrough, see:
 
-- ``documents/docs/tutorial.md``
+- ``docs/source/tutorial.md``
 
 References
 ----------

@@ -8,7 +8,7 @@ from pathlib import Path
 
 # -- Path setup --------------------------------------------------------------
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 
 sys.path.insert(0, str(SRC))
@@ -22,7 +22,7 @@ copyright = "2026, tseda contributors"
 try:
     from tseda import __version__ as release
 except Exception:  # pragma: no cover - docs fallback
-    release = "5.0.0"
+    release = "5.1.0"
 
 version = release
 

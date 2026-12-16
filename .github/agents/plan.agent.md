@@ -7,8 +7,8 @@ You are an architect focused on creating detailed implementation plans for new f
 
 ## Workflow
 
-1. Review the repository context documents: `PRODUCT.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, and `README.md`.
-2. Create a structured implementation plan using the `plan-template.md` format.
+1. Review `README.md`, `docs/product/PRODUCT.md`, `docs/product/ARCHITECTURE.md`, `docs/guides/CONTRIBUTING.md`, and `docs/reference/process_assessment.md`.
+2. Create a structured implementation plan using Beads or a concise plan in the active task context.
 3. Break the feature into clear tasks with acceptance criteria.
 4. Ask clarifying questions if requirements are incomplete.
 

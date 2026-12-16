@@ -1,34 +1,41 @@
 # Summary of `tseda` - Features and Use
 
-
 ## About tseda
-`tseda` is a tool for analyzing operational data from real-world datasets. Its primary goal is to support model development and control (as in operational monitoring and planning) with that data. Forecasting is one example of an application that can benefit from `tseda` analysis. `tseda` can also help teams understand how business processes behave so they can be monitored and managed by technical operations personnel. 
 
-For example, an online store may want to understand how customers use the storefront or a service such as the customer address locator. By sampling and tracking that activity, `tseda` helps operations teams identify when demand is high, when reliability matters most, and when maintenance windows are appropriate. The same data can also inform forecasting and planning: model developers can use it to predict demand, estimate resource consumption, and check whether the assumptions behind a model remain valid in real operating conditions.
+`tseda` is a process-assessment and time-series decomposition tool for operational data, forecasting support, and technical monitoring. It helps analysts decide whether deterministic SSA decomposition is defensible before they group or reconstruct variance components.
 
-In this setting, `tseda` helps decompose a time series into interpretable variance components that support both operational monitoring and model development. The needed insight is rarely captured by a single plot or model; it usually emerges over time through a sequence of diagnostics and a growing intuition for how the signal is structured.
+An online service, for example, may produce hourly demand or arrival counts. `tseda` can help distinguish diffuse noise, stochastic persistence, and organized structure. It can also provide a reproducible evidence trail for forecasting, capacity planning, maintenance timing, and operational review.
 
-Several signal decomposition techniques are available. This software uses a method called Singular Spectrum Analysis (SSA). One advantage of this approach is that it requires selecting a single structural parameter, the window length, and the interpretation is intuitive. Once the window is chosen, established statistical methods can be used to validate that it gives a near-optimal variance decomposition. The window-selection procedure is described later in the workflow.
+The package uses Singular Spectrum Analysis (SSA) after process and decomposition-suitability checks pass. SSA embeds the series by window length, separates spectral modes, and permits Trend, Seasonality, Persistence, and Noise reconstruction. Window selection and periodic verification remain separate, auditable steps.
 
-Because this type of analysis is often repeated on a regular schedule, it can be useful to log the observations from each iteration so that historical context is available for future decisions.
-
-`tseda` brings these activities together in a single application interface. In short, it is one tool in your time series toolbox to support your preferred time series analysis, data modeling, and operational monitoring workflows.
+Because analyses are often repeated, `tseda` also supports evidence capture and KMDS observation logging. The notebook API and Dash UI use the same process, decomposition, periodicity, and reporting contracts.
 
 ## Why is `tseda` useful?
 
-The value of identifying variance components is clear for model development: it tells modelers which behaviors need to be represented explicitly and provides extracted signals that can be used to develop a model. The operational value is equally important, although it may be less obvious. Operations teams need to configure alerts and establish guidelines for the range of behavior that should be expected from a particular signal.
+The main value is a defensible routing decision before deterministic decomposition. `tseda` distinguishes:
 
-Segmentation and variance decomposition provide evidence for those operational decisions. For a given signal, the historical record shows how often the behavior changed and how much variation is attributable to residual noise. Segmentation identifies the current operating regime and makes changes in behavior visible, while decomposition distinguishes systematic behavior such as trend and seasonality from the noise that remains after those effects are accounted for. This helps monitoring teams distinguish expected variation from a meaningful change that warrants investigation.
+- `noise`: diffuse SSA evidence, so deterministic grouping is stopped;
+- `persistence`: affirmative stochastic-persistence evidence, so level decomposition is stopped;
+- `structure`: valid organized, nonpersistent evidence that may proceed downstream;
+- `unidentified`: invalid or outside-calibration evidence that should not proceed automatically.
 
-For bounded random variables, where observations fall within a known range `[a, b]`, concentration inequalities can be used to bound unusually high values within a regime. Maximum-value bounding based on this approach is an upcoming feature for `tseda`; it is not yet part of the current workflow. Even before that feature is available, the segmentation and decomposition outputs give operations teams a practical historical baseline for alert thresholds, expected-range guidance, and detecting changes in the current regime.
+This prevents two important failure modes: treating diffuse noise as structure and smoothing a random walk into apparent trend or seasonality.
 
-The hard part in practice is not any one chart or statistic by itself. It is the fact that getting to a useful decomposition usually requires many steps, many tuning choices, and a careful stitching together of methods: selecting a sampling-aware window, identifying regime boundaries, testing candidate groupings, checking whether the decomposition is structurally meaningful, and then validating the result against the data. These are not isolated decisions; they are part of one analytical workflow. `tseda` is designed to make those choices more explicit, more literature- and practice-grounded, and easier to revisit later. It also makes it possible to log earlier analyses, query them, and repeat or compare them when the same problem reappears with new data.
+When structure is supported, segmentation and SSA can identify a representative operating regime, trend and periodic components, residual noise, reconstruction quality, and change points. These outputs provide context for alert thresholds and operating-range review, but they are not converted into process classifications merely by visual appearance.
+
+Maximum-value concentration bounds for bounded variables are not part of the current package workflow. The implementation also keeps process outcome, decomposition suitability, grouping success, reconstruction quality, and periodic verification as separate records.
 
 ## How does an analyst use `tseda`?
 
-An analyst starts by launching the `tseda` application and uploading a CSV or similar data file containing two columns: a timestamp and a signal value. At present, `tseda` supports regularly sampled signals only, meaning that the time interval between successive observations is constant. The application infers the sampling period automatically and supports a range of intervals suitable for operational analysis, from short cadence data (for example, 5-minute intervals) to weekly data. The supported range is intended for practical monitoring and forecasting workflows, including use cases spanning roughly 3 months to a year.
+An analyst launches the Dash app or creates a `NotebookThreeStepAPI` and supplies a timestamped numeric series. `tseda` validates cadence, missing values, numeric content, series length, and analysis scope.
 
-The overall workflow is organized into three stages:
+The workflow has three stages:
+
+1. **Initial assessment** validates the input and returns the process route and decomposition suitability.
+2. **Decomposition** applies SSA grouping and verified periodic analysis only when the route supports deterministic decomposition.
+3. **Validation and logging** reports reconstruction, residual diagnostics, change points, and a versioned evidence record.
+
+Full-series and active-regime assessments are reported separately. Active-regime analysis uses the reproducible PELT-selected target, while full-series analysis retains the complete input as a separate result.
 
 `tseda` identifies seasonal structure with a two-part rule that is grounded in SSA and frequency-domain theory rather than a brittle one-size-fits-all heuristic. First, it looks for a near-equal adjacent eigenvalue pair in the leading SSA spectrum, which is the standard structural signal of a paired seasonal mode. Second, it applies a detrended spectral fallback: after removing a linear trend, it examines the dominant cyclical peak in the frequency domain and tests whether that peak is strong enough to explain a meaningful share of the seasonal-band power. This guards against false negatives on real seasonal series, while still rejecting pure noise and trend-dominated series.
 
@@ -108,7 +115,9 @@ The goal of this stage is to understand the signal before applying decomposition
 
    The analyst is not limited to a single segment. `tseda` makes it easy to inspect any regime in the series, and any segment can be selected for follow-up analysis. By default, the most recent segment is highlighted because it usually reflects the current operating conditions, but the interface also allows comparison with earlier segments when the analyst is interested in historical regime changes. This supports both current-state analysis and regime comparison.
    
-   As a further refinement, the software first identifies a plausible operating regime through change-point detection on the full series. The analyst then selects that segment as the active analysis target. Once the segment is chosen, the software runs SSA on that specific segment and reconstructs its component structure (for example, trend, seasonality, and residual/noise). It then performs a second layer of change-point analysis on those reconstructed group signals to detect whether the variance structure inside the segment itself has shifted. In practice, this means checking for changes in trend behavior, seasonal amplitude, and seasonal phase. The full series remains available as context, but the decomposition and subsequent diagnostics are focused on the selected segment rather than treating every segment as a separate independent model.
+   As a further refinement, the software identifies a reproducible operating regime through change-point detection. The analyst can select that regime as the active analysis target. Once process assessment and decomposition suitability pass, SSA reconstruction and downstream change-point analysis can be performed for that scope.
+
+Trend and seasonal-amplitude change-point diagnostics may be reported after accepted reconstruction. Periodic phase/frequency changes are not currently verified by this basic change-point path. The full series remains available as context, but the active target is assessed and reported separately.
 
 5. ACF and PACF plots: the application generates autocorrelation and partial autocorrelation diagnostics for the selected segment, with the most recent segment as the default focus. This is important because the decomposition step also defaults to the latest regime unless the analyst explicitly selects another segment. The result is a workflow that keeps the analysis anchored to present conditions while still enabling controlled comparisons across historical periods.
 
@@ -118,15 +127,15 @@ The goal of this stage is to understand the signal before applying decomposition
 
 ### Segment Decomposition
 
-The preliminary diagnostics establish the operating context for the series. The next step is to decompose the selected segment into interpretable components. A segment is a contiguous period with broadly similar statistical behavior, and the decomposition is performed on that segment rather than on the entire time series in one pass.
+Segment decomposition occurs only after process assessment and suitability pass. A segment is a contiguous period with broadly similar statistical behavior; full-series and active-regime results remain separate contracts.
 
 Singular spectrum analysis extracts variance components by constructing a trajectory matrix whose rows represent successive windows of the signal. The basis vectors of this matrix capture the dominant structure of the series, and the eigenspectrum helps distinguish between trend-like, seasonal, and noise-like behavior. The software applies these ideas to identify the components that best explain the variance in the selected regime.
 
 In SSA, the window length is the key structural choice. It determines how many consecutive observations are embedded together when the trajectory matrix is formed. A good window is large enough to capture identifiable repeating structure, but not so large that distinct regimes or components become blurred together. This is why the system uses a heuristic procedure that starts from a cadence-based estimate and refines the window until the resulting decomposition is stable and informative.
 
-Interested readers can refer to the [window selection algorithm document](window_selection_algorithm.md) for a more detailed explanation of the heuristic used to choose and refine the window.
+Interested readers can refer to the [window selection algorithm document](../reference/window_selection_algorithm.md) for a more detailed explanation of the heuristic used to choose and refine the window.
 
-Once a window size is selected and an eigen decomposition is obtained, we need to group these components. `tseda` groups the extracted SSA components into three interpretable families: Trend/Trend-cycle, Seasonal, and Noise. A seasonal component is a recurring, mathematically regular signal that repeats at a characteristic time span; in the eigen-spectrum it often appears as a paired set of eigenvalues of similar magnitude, reflecting the paired structure of the underlying seasonal oscillation. Both trend and seasonal components contribute to explained variance, and the size of an eigenvalue provides a measure of how much a component contributes to explaining that variance. In practical terms, the leading eigenvalues identify the dominant trend and seasonal structure, while the smaller eigenvalues are treated as residual noise. These are the same SSA ideas described in the references cited in [window_selection_algorithm.md](window_selection_algorithm.md): seasonal structure is regular and recurring, and spectral magnitude is used as a proxy for how much variance a component explains.
+Once a window size is selected and an eigen decomposition is obtained, `tseda` groups the extracted SSA components. Accepted structure can be assigned to Trend, Seasonality, Persistence, or Noise. Persistence is a process-level stop rather than ordinary SSA component grouping. Seasonality requires verified cycle support and an accepted oscillatory eigenpair, not merely smooth components or a large eigenvalue. These are the same SSA ideas described in the references cited in [window_selection_algorithm.md](../reference/window_selection_algorithm.md): seasonal structure is regular and recurring, and spectral magnitude is used as a proxy for how much variance a component explains.
 
 At this stage, the analyst can also assess how well the decomposition explains the underlying signal. Two practical questions are especially relevant:
 
@@ -141,7 +150,7 @@ This is one of the strengths of the approach: analysts can inspect the variance 
 
 This stage focuses on checking whether the decomposition is meaningful and recording the analysis in a way that supports reproducibility and future comparison. The decomposition panel allows analysts to inspect how much variation is explained by each extracted component, compare the decomposition against other smoothing or trend-estimation methods such as LOESS when helpful, and review how the chosen window affects the decomposition itself.
 
-A key part of validation is model comparison. `tseda` uses information criteria such as AIC and BIC to assess whether the choices made during decomposition are statistically reasonable. This is especially useful when comparing alternative window sizes, because the selected window should not only produce a visually coherent decomposition, but also a model that is supported by the data. In practice, the analyst can compare the AIC and BIC values across candidate windows and look for a choice that balances explanatory power with model complexity. A window that yields a much poorer criterion value than nearby alternatives is a strong signal that the decomposition is not well supported by the data.
+A key part of validation is process and reconstruction evidence. Window selection, grouping, residual Durbin-Watson diagnostics, periodic verification, reconstruction variance, and change-point evidence remain separate checks. These observations do not replace the process route or infer a stronger process conclusion than the calibrated screen supports.
 
 This is also where observation logging becomes essential. Because the decomposition workflow is iterative, it is important to preserve the reasoning behind each decision: the selected segment, the chosen window, the model comparison results, the diagnostic plots, and the component summaries. These observations provide a traceable record of what was tried, what was rejected, and why a particular decomposition was retained. This matters in domain applications where patterns repeat, staff turnover occurs, and the original reasoning can be lost over time.
 
@@ -151,19 +160,19 @@ In short, this stage is not just a final check; it is a record of analytical jud
 
 ## Testing and evaluation across real-world datasets
 
-`tseda` has been evaluated on a range of real-world and benchmark datasets to confirm that the decomposition workflow remains useful outside of a single synthetic example. The tested series show a broad spread in explained variance and noise: some datasets, such as coffee prices, have a clear signal and a strong decomposition, while others are more weakly structured and are dominated by residual variation. This is exactly the behavior we would expect from a method designed to separate meaningful structure from noise, and it is a useful validation that the analysis is sensitive to the underlying signal rather than forcing a fixed decomposition onto every dataset.
+`tseda` is evaluated with fixed hand-picked process cases, real-world datasets, and separate publication grounding simulations. A representative mix can include white and finite-memory noise, trends, periodic structure, variance shifts, persistent AR, and random walks.
 
-Durbin-Watson values are reported as residual diagnostics for each accepted decomposition; they are not used to force a process classification. Detailed benchmark reports are generated explicitly as publication artifacts rather than maintained as a package-test snapshot.
+Durbin-Watson is residual evidence for accepted grouping and reconstruction; it does not decide process classification. Power, false-positive rates, `unidentified` share, and application-specific class prevalence are reported for held-out or externally maintained simulations rather than claimed universally.
 
 ## Is there an example showing how to do this?
 
-Yes. A worked example of the full workflow is available in [coffee_example.md](coffee_example.md). It walks through the coffee-prices series from data loading and preliminary diagnostics, through segmentation and final-segment adjustment, to SSA decomposition, validation, and operational interpretation.
+Yes. The [coffee example](../examples/coffee_example.md) demonstrates a stochastic-persistence stop. It does not present coffee prices as a successful SSA decomposition.
 
-A complementary example is [car_sales_example.md](car_sales_example.md). It focuses on a monthly car sales series that displays clear cyclical movement without a fixed seasonal rhythm, which makes it a useful case for understanding trend-cycle behavior and how `tseda` validates the decomposition when the signal is not dominated by a regular seasonal component.
+A complementary example is [car_sales_example.md](../examples/car_sales_example.md). It focuses on a monthly car sales series that displays clear cyclical movement without a fixed seasonal rhythm, which makes it a useful case for understanding trend-cycle behavior and how `tseda` validates the decomposition when the signal is not dominated by a regular seasonal component.
 
-A further example is [biomass_power_gen_example.md](biomass_power_gen_example.md). It examines biomass power generation from the European electricity dataset and shows how a signal can be dominated by evolving trend behavior rather than stable seasonality. This is a useful case for analysts working with renewable-generation data, where structural change and regime shifts can be more informative than a recurring seasonal cycle.
+A further example is [biomass_power_gen_example.md](../examples/biomass_power_gen_example.md). It examines biomass power generation from the European electricity dataset and shows how a signal can be dominated by evolving trend behavior rather than stable seasonality. This is a useful case for analysts working with renewable-generation data, where structural change and regime shifts can be more informative than a recurring seasonal cycle.
 
-The [white-noise example](white_noise_example.md) illustrates one
+The [white-noise example](../examples/white_noise_example.md) illustrates one
 complementary stop case: a diffuse spectrum is unsuitable for deterministic SSA.
 Random-walk-like stochastic persistence is a distinct stop case even when the
 spectrum is highly concentrated. Visual smoothing can create pareidolia—apparent
@@ -172,7 +181,7 @@ the right exploration choice for the level process and recommends
 random-walk, ARIMA/differenced, local-level, or state-space methods.
 
 
-Notebook parity is effectively 100 percent: everything that can be done in the UI can also be done in the notebook workflow. The notebook API supports the same decomposition, validation, plotting, and reporting steps, so users can reproduce the UI-driven analysis and extend it with custom code. Stay tuned for updated documentation that brings together installation guidance, notebook walkthroughs, and the full UI-to-notebook parity story.
+Notebook and UI workflows expose the same process outcomes, suitability state, scope selection, grouping, periodic verification, plots, and evidence capture. The notebook API supports export and custom analysis so a UI review can be reproduced in code.
 
 ## References
 

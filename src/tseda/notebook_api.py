@@ -516,9 +516,9 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "## How to run",
         "",
         "```bash",
-        "PYTHONPATH=src python -m tseda --generate-test-dataset-report --report-output documents/test_datasets_report.md",
+        "PYTHONPATH=src python -m tseda --generate-test-dataset-report --report-output test_datasets_report.md",
         "# or, when installed as a console script",
-        "tseda --generate-test-dataset-report --report-output documents/test_datasets_report.md",
+        "tseda --generate-test-dataset-report --report-output test_datasets_report.md",
         "```",
         "",
         "The command generates a Markdown summary and exits without starting the Dash UI.",
@@ -575,9 +575,8 @@ def generate_test_dataset_report(output_path: str | Path | None = None) -> Path:
         "",
         "## Ground-truth due diligence",
         "",
-        "The expected process classes and periods below come from "
-        "[`test_case_ground_truth.md`](test_case_ground_truth.md), not "
-        "from the package output. The observed columns are produced independently "
+        "The expected process classes and periods below are fixture-defined "
+        "test expectations, not package output. The observed columns are produced independently "
         "by the process-aware SSA pipeline. A period matches when the package "
         "estimate is within 15% of the expected value.",
         "",

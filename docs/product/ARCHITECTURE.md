@@ -32,7 +32,7 @@ diagnostics to detect affirmative stochastic persistence. Organized cases not
 classified as persistent route to `structure`.
 
 The canonical specification is
-[`process_assessment.md`](process_assessment.md). It defines:
+[`process_assessment.md`](../reference/process_assessment.md). It defines:
 
 - one of four exhaustive outcomes: `noise`, `persistence`, `structure`, or `unidentified`;
 - a runtime path of two SSA decompositions plus cheap diagnostics;

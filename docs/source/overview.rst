@@ -43,7 +43,7 @@ Process flow
 The maintained workflow diagram is available alongside the package documentation.
 It shows the path from raw-series assessment through decomposition and report generation.
 
-.. figure:: ../../../assets/images/tseda_workflow_walkthrough.png
+.. figure:: ../../assets/images/tseda_workflow_walkthrough.png
    :align: center
    :width: 100%
 
